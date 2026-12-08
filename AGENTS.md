@@ -61,6 +61,10 @@ Plain object copies lose native methods, and `Object.assign()` can throw when ov
 Keep native channel rendering, badges, selection, and actions intact.
 Native edit/drag mode intentionally bypasses overlay sorting.
 
+Sort by emoji rank first, then unmuted before muted within each emoji, then current channel name.
+Read mute state from Slack's `mutedChannels[id].isMuted` record, not from visible rows.
+Mute status is live metadata and must not be persisted as an emoji preference or changed by sorting.
+
 The sidebar is virtualized and filtered.
 Missing DOM rows, collapsed sections, unknown records, and incomplete hydration are not evidence of leaving a channel.
 Only a previously observed member's explicit membership change to false clears the binding.

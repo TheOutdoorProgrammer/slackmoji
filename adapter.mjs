@@ -35,6 +35,7 @@ export function createAdapter(model, onChange, onFailure) {
       if (!c || c.is_im || c.is_mpim || c.is_file || c.is_record_channel) continue;
       channels.push({ id, name: c.name || id, member: typeof c.is_member === 'boolean' ? c.is_member : undefined,
         unknown: Boolean(c.isUnknown || c.isNonExistent), archived: c.is_archived === true,
+        muted: state.mutedChannels?.[id]?.isMuted === true,
         sectionId: placement.get(id), private: Boolean(c.is_private) });
     }
     return { workspaceId, hydrated: sectionState?.hasChannelSectionsBeenHydrated === true, channels, sections };

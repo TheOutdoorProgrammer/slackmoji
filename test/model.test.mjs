@@ -24,6 +24,27 @@ test('orders by emoji then current name, including renames', () => {
   assert.deepEqual(['C1', 'C2'].sort((a, b) => model.compare('L1', a, b)), ['C2', 'C1']);
   assert.equal(model.binding('C1').emoji, '🤝');
 });
+test('keeps muted channels last within their emoji group, with each set alphabetical', () => {
+  const model = createModel(seed);
+  const channels = [
+    { id: 'C1', name: 'alpha', muted: true },
+    { id: 'C2', name: 'bravo', muted: false },
+    { id: 'C3', name: 'charlie', muted: true },
+    { id: 'C4', name: 'delta' },
+    { id: 'C5', name: 'aardvark', muted: true },
+    { id: 'C6', name: 'zulu', muted: false },
+  ].map(c => ({ ...c, member: true, sectionId: 'L1' }));
+  model.reconcile({ ...initial, channels });
+  for (const c of channels) model.assign(c.id, 'L1', ['C5', 'C6'].includes(c.id) ? '🤝' : '🏢');
+  const sorted = () => channels.map(c => c.id).sort((a, b) => model.compare('L1', a, b));
+  assert.deepEqual(sorted(), ['C2', 'C4', 'C1', 'C3', 'C6', 'C5']);
+  const saved = model.serialize();
+  model.reconcile({ ...initial, channels: channels.map(c => c.id === 'C1' ? { ...c, muted: false } : c) });
+  assert.deepEqual(sorted(), ['C1', 'C2', 'C4', 'C3', 'C6', 'C5']);
+  assert.deepEqual(model.serialize(), saved);
+  model.reconcile({ ...initial, channels: channels.map(c => c.id === 'C2' ? { ...c, muted: true } : c) });
+  assert.deepEqual(sorted(), ['C4', 'C1', 'C2', 'C3', 'C6', 'C5']);
+});
 test('hidden, unknown, missing, and unhydrated channels never erase bindings', () => {
   const model = createModel(seed); model.reconcile(initial);
   model.reconcile({ ...initial, channels: [] });

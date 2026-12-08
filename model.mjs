@@ -98,8 +98,10 @@ export function createModel(seed, saved) {
       const index = order.indexOf(state.bindings[id]?.emoji);
       return index < 0 ? order.length : index;
     };
-    const name = id => snapshot.channels.find(c => c.id === id)?.name || seedByID.get(id)?.name || id;
-    return rank(a) - rank(b) || name(a).localeCompare(name(b), 'en', { sensitivity: 'base' }) || a.localeCompare(b);
+    const channelA = snapshot.channels.find(c => c.id === a), channelB = snapshot.channels.find(c => c.id === b);
+    const name = (id, channel) => channel?.name || seedByID.get(id)?.name || id;
+    return rank(a) - rank(b) || Number(channelA?.muted === true) - Number(channelB?.muted === true) ||
+      name(a, channelA).localeCompare(name(b, channelB), 'en', { sensitivity: 'base' }) || a.localeCompare(b);
   }
   return {
     reconcile, assign, reorder, compare, unorganized, validEmoji,

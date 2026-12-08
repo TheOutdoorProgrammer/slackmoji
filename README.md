@@ -41,7 +41,9 @@ Opening the original Slack app directly bypasses overlay startup and may leave a
 
 Click **🎨** beside the workspace name at the top of Slack's channel sidebar.
 Select a channel, choose its native section, and choose or paste one emoji.
-The emoji arrows set the order within a section; channels sharing an emoji sort alphabetically.
+The emoji arrows set the group order within a section.
+Within each emoji group, unmuted channels come first, followed by muted channels, with each set sorted alphabetically.
+Changing a channel's mute setting updates its position automatically.
 A blank emoji keeps the native channel icon.
 
 **Collapse all**, below More in the far-left navigation rail, collapses the sidebar sections in the current workspace.

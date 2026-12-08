@@ -104,7 +104,7 @@ export function createEditor(model, actions, css) {
         const b = make('button', value, { type: 'button', 'aria-label': `Use ${value}`, class: 'emoji-choice' });
         b.onclick = () => { emoji.value = value; updatePreview(); }; palette.append(b);
       }
-      orderArea.append(make('h3', 'Emoji order'), make('p', 'Channels follow this order, then sort A–Z.', { class: 'hint' }));
+      orderArea.append(make('h3', 'Emoji order'), make('p', 'Within each emoji: unmuted A–Z, then muted A–Z.', { class: 'hint' }));
       if (!emojis.length) orderArea.append(make('p', 'Save an emoji to start this section’s order.', { class: 'hint' }));
       const chips = make('div', undefined, { class: 'order-chips' });
       emojis.forEach((value, i) => {

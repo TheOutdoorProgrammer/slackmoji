@@ -53,6 +53,36 @@ test('hidden, unknown, missing, and unhydrated channels never erase bindings', (
   model.reconcile({ ...initial, channels: [{ id: 'C1' }] });
   assert.equal(model.binding('C1').emoji, '🤝');
 });
+test('resolves notification mode from channel overrides and workspace defaults', () => {
+  const model = createModel(seed);
+  assert.equal(model.notificationMode({ desktop: 'everything', defaultDesktop: 'mentions_dms' }), 'all');
+  assert.equal(model.notificationMode({ desktop: 'mentions_dms', defaultDesktop: 'everything' }), 'mentions');
+  assert.equal(model.notificationMode({ defaultDesktop: 'mentions_dms' }), 'mentions');
+  assert.equal(model.notificationMode({ defaultDesktop: 'everything' }), 'all');
+  assert.equal(model.notificationMode({ muted: true, desktop: 'everything' }), 'muted');
+  assert.equal(model.notificationMode({ muted: true, desktop: 'mentions_dms' }), 'muted');
+  assert.equal(model.notificationMode({}), 'all');
+});
+test('sorts All, Just mentions, Muted within each emoji and follows live setting changes', () => {
+  const model = createModel(seed);
+  const channels = [
+    { id: 'C1', name: 'alpha', notificationMode: 'muted' },
+    { id: 'C2', name: 'bravo', notificationMode: 'mentions' },
+    { id: 'C3', name: 'charlie', notificationMode: 'all' },
+    { id: 'C4', name: 'delta', notificationMode: 'mentions' },
+    { id: 'C5', name: 'echo', notificationMode: 'all' },
+    { id: 'C6', name: 'foxtrot', notificationMode: 'muted' },
+    { id: 'C7', name: 'aardvark', notificationMode: 'all' },
+  ].map(c => ({ ...c, member: true, sectionId: 'L1' }));
+  model.reconcile({ ...initial, channels });
+  for (const c of channels) model.assign(c.id, 'L1', c.id === 'C7' ? '🤝' : '🏢');
+  const sorted = () => channels.map(c => c.id).sort((a, b) => model.compare('L1', a, b));
+  assert.deepEqual(sorted(), ['C3', 'C5', 'C2', 'C4', 'C1', 'C6', 'C7']);
+  const saved = model.serialize();
+  model.reconcile({ ...initial, channels: channels.map(c => c.id === 'C1' ? { ...c, notificationMode: 'mentions' } : c) });
+  assert.deepEqual(sorted(), ['C3', 'C5', 'C1', 'C2', 'C4', 'C6', 'C7']);
+  assert.deepEqual(model.serialize(), saved);
+});
 test('confirmed departure clears assignment and rejoin stays unorganized across restart', () => {
   const model = createModel(seed); model.reconcile(initial);
   model.reconcile({ ...initial, channels: [{ ...initial.channels[0], member: false }] });

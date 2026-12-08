@@ -112,6 +112,9 @@ Local emoji settings remain in Slack so reinstalling can recover them.
 
 ## Development
 
+For a fresh coding-agent session, start with [AGENTS.md](AGENTS.md).
+It maps the implementation, explains the Slack integration traps, and describes safe validation.
+
 ```sh
 npm test
 npm run check

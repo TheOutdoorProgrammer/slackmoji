@@ -1,0 +1,59 @@
+:host { display: inline-flex; color-scheme: dark; font-family: inherit; }
+* { box-sizing: border-box; }
+button, input, select { font: inherit; }
+button { cursor: pointer; border: 1px solid #5b5d63; border-radius: 7px; background: #292b30; color: #f4f4f5; padding: 7px 10px; }
+button:hover { background: #3b3d43; }
+button:disabled { opacity: .35; cursor: default; }
+button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px solid #54d7b1; outline-offset: 2px; }
+.launch { background: transparent; border: 0; width: 30px; height: 30px; padding: 2px; font-size: 18px; }
+dialog { color: #f1f1f2; background: #191b20; border: 1px solid #51535a; border-radius: 14px; padding: 0; width: min(880px, 94vw); max-height: 88vh; margin: auto; box-shadow: 0 20px 80px #0008; font-size: 14px; }
+dialog::backdrop { background: #0008; }
+dialog[open] { display: flex; flex-direction: column; overflow: hidden; }
+header, footer { flex-shrink: 0; }
+header { display: flex; align-items: center; justify-content: space-between; padding: 22px 26px; border-bottom: 1px solid #41434a; }
+h1 { font-size: 23px; margin: 0 0 5px; font-weight: 750; letter-spacing: -.5px; }
+header p { margin: 0; color: #b7bac2; }
+.close { border: 0; background: none; font-size: 28px; }
+.body { display: grid; grid-template-columns: minmax(220px, 37%) minmax(0, 1fr); min-height: 0; overflow-y: auto; }
+.channel-list { padding: 16px; border-right: 1px solid #41434a; min-width: 0; }
+input:not([type=checkbox]), select { width: 100%; background: #101216; color: #f1f1f2; border: 1px solid #61646d; border-radius: 7px; padding: 10px; min-height: 40px; }
+.unorganized-toggle { display: flex; align-items: center; gap: 6px; padding: 12px 0; color: #c4c7d0; font-size: 12px; }
+input[type=checkbox] { accent-color: #54d7b1; }
+.results { overflow-y: auto; max-height: 45vh; display: grid; align-content: start; gap: 4px; }
+.channel { text-align: left; background: transparent; border-color: transparent; padding: 9px; min-width: 0; }
+.channel span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.channel small { display: block; color: #aeb2bd; margin: 3px 0 0 24px; }
+.channel.selected { background: #173d35; border-color: #4e9d86; }
+.details { padding: 22px 24px; min-width: 0; overflow-y: auto; max-height: 62vh; }
+h2 { font-size: 18px; overflow-wrap: anywhere; margin: 0 0 20px; }
+form > label { display: block; color: #c6c9d1; font-size: 12px; font-weight: 650; margin: 14px 0 6px; }
+.palette { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+.emoji-choice { font-size: 21px; padding: 4px 7px; min-width: 36px; }
+.preview { padding: 14px; background: #25282d; border-left: 3px solid #54d7b1; border-radius: 6px; overflow-wrap: anywhere; font-size: 16px; }
+.primary { background: #54d7b1; color: #08271e; font-weight: 750; border-color: #54d7b1; min-height: 40px; }
+.primary:hover { background: #89e8cc; }
+.order-area { margin-top: 24px; border-top: 1px solid #41434a; padding-top: 14px; }
+h3 { font-size: 14px; margin: 0 0 5px; }
+.hint, .intro, .empty { color: #b7bac2; line-height: 1.5; }
+.hint { font-size: 12px; margin: 0 0 12px; }
+.order-chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.order-chip { display: flex; align-items: center; border: 1px solid #51535a; border-radius: 8px; padding: 3px; font-size: 21px; gap: 4px; }
+.order-chip button { padding: 4px; border: 0; background: transparent; font-size: 14px; }
+.hero-emoji { font-size: 64px; margin: 50px 0 20px; }
+footer { display: flex; gap: 8px; padding: 14px 20px; align-items: center; border-top: 1px solid #41434a; }
+.status { flex: 1; margin: 0; font-size: 12px; color: #8ee7cd; }
+.quiet { background: transparent; font-size: 12px; white-space: nowrap; }
+@media (max-width: 600px) {
+  dialog { width: 96vw; max-height: 94vh; }
+  header { padding: 14px; }
+  .body { display: block; min-height: 0; }
+  .channel-list { border: 0; border-bottom: 1px solid #41434a; padding: 10px 14px; }
+  .results { max-height: 18vh; }
+  .details { max-height: 39vh; padding: 16px; }
+  footer { flex-wrap: wrap; padding: 10px; }
+  .status { flex-basis: 100%; min-height: 18px; }
+  .hero-emoji { font-size: 38px; margin: 0 0 8px; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .preview { transition: background-color .15s ease; }
+}

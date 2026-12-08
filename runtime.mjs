@@ -31,9 +31,6 @@ export function installOverlay({ createModel, createAdapter, createEditor, css }
       .slackmoji-collapse-all span{font-size:11px;line-height:13px;max-width:54px;text-align:center;}
       .slackmoji-collapse-all:hover{background:color-mix(in srgb,currentColor 12%,transparent);}
       .slackmoji-collapse-all:focus-visible{outline:2px solid currentColor;outline-offset:-2px;}
-      .slackmoji-mentions-bell{display:inline-flex;align-items:center;flex:none;width:15px;height:15px;
-        color:var(--_sidebar-row-color,currentColor);}
-      .slackmoji-mentions-bell svg{width:100%;height:100%;}
       .p-channel_sidebar__channel_icon_prefix[data-slackmoji-emoji]{position:relative;}
       .p-channel_sidebar__channel_icon_prefix[data-slackmoji-emoji] > [data-sidebar-channel-icon]{opacity:0;}
       .p-channel_sidebar__channel_icon_prefix[data-slackmoji-emoji]::after{

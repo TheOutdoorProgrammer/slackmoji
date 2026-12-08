@@ -92,14 +92,6 @@ export function createModel(seed, saved) {
     return snapshot.channels.filter(c => c.member === true && !c.unknown && !c.archived &&
       !state.bindings[c.id] && !state.ignored.includes(c.id)).sort((a, b) => a.name.localeCompare(b.name));
   }
-  function notificationMode({ muted, desktop, defaultDesktop }) {
-    if (muted === true) return 'muted';
-    return (desktop ?? defaultDesktop) === 'mentions_dms' ? 'mentions' : 'all';
-  }
-  function notificationRank(channel) {
-    if (channel?.muted === true || channel?.notificationMode === 'muted') return 2;
-    return channel?.notificationMode === 'mentions' ? 1 : 0;
-  }
   function compare(sectionId, a, b) {
     const order = state.orders[sectionId] || [];
     const rank = id => {
@@ -108,11 +100,11 @@ export function createModel(seed, saved) {
     };
     const channelA = snapshot.channels.find(c => c.id === a), channelB = snapshot.channels.find(c => c.id === b);
     const name = (id, channel) => channel?.name || seedByID.get(id)?.name || id;
-    return rank(a) - rank(b) || notificationRank(channelA) - notificationRank(channelB) ||
+    return rank(a) - rank(b) || Number(channelA?.muted === true) - Number(channelB?.muted === true) ||
       name(a, channelA).localeCompare(name(b, channelB), 'en', { sensitivity: 'base' }) || a.localeCompare(b);
   }
   return {
-    reconcile, assign, reorder, compare, unorganized, validEmoji, notificationMode,
+    reconcile, assign, reorder, compare, unorganized, validEmoji,
     binding: id => state.bindings[id], order: id => [...(state.orders[id] || [])],
     snapshot: () => snapshot, serialize: () => clone(state), revision: () => revision,
   };

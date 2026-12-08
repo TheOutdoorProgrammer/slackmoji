@@ -61,12 +61,9 @@ Plain object copies lose native methods, and `Object.assign()` can throw when ov
 Keep native channel rendering, badges, selection, and actions intact.
 Native edit/drag mode intentionally bypasses overlay sorting.
 
-Sort by emoji rank first, then All, Just mentions, Muted within each emoji, then current channel name.
+Sort by emoji rank first, then unmuted before muted within each emoji, then current channel name.
 Read mute state from Slack's `mutedChannels[id].isMuted` record, not from visible rows.
-Resolve Just mentions from `prefs.user.all_notifications_prefs.channels[id].desktop`, falling back to `global.global_desktop` in that same preferences object. The value is `mentions_dms`; mute state takes precedence.
-Notification status is live metadata and must not be persisted as an emoji preference or changed by sorting.
-Do not log the entire notification preferences object; unrelated fields can contain personal keywords.
-Just mentions rows borrow Slack's muted CSS class and get an original plain-bell badge. The overlay marker owns this decoration; cleanup removes the borrowed class only when Slack's native mute attribute is not true.
+Mute status is live metadata and must not be persisted as an emoji preference or changed by sorting.
 
 The sidebar is virtualized and filtered.
 Missing DOM rows, collapsed sections, unknown records, and incomplete hydration are not evidence of leaving a channel.

@@ -17,7 +17,6 @@ export function createAdapter(model, onChange, onFailure) {
   }
   function snapshot() {
     const state = store.getState(), sectionState = state.channelSections;
-    const notificationPrefs = state.prefs?.user?.all_notifications_prefs;
     const workspaceId = sidebar.props.teamId;
     const nativeSections = Object.values(sidebar.props.sidebarSections);
     const sections = nativeSections.map(s => ({
@@ -34,12 +33,9 @@ export function createAdapter(model, onChange, onFailure) {
       if (!/^[CG][A-Z0-9]+$/.test(id)) continue;
       const c = state.channels[id];
       if (!c || c.is_im || c.is_mpim || c.is_file || c.is_record_channel) continue;
-      const muted = state.mutedChannels?.[id]?.isMuted === true;
       channels.push({ id, name: c.name || id, member: typeof c.is_member === 'boolean' ? c.is_member : undefined,
         unknown: Boolean(c.isUnknown || c.isNonExistent), archived: c.is_archived === true,
-        muted, notificationMode: model.notificationMode({ muted,
-          desktop: notificationPrefs?.channels?.[id]?.desktop,
-          defaultDesktop: notificationPrefs?.global?.global_desktop }),
+        muted: state.mutedChannels?.[id]?.isMuted === true,
         sectionId: placement.get(id), private: Boolean(c.is_private) });
     }
     return { workspaceId, hydrated: sectionState?.hasChannelSectionsBeenHydrated === true, channels, sections };
@@ -117,40 +113,9 @@ export function createAdapter(model, onChange, onFailure) {
         ? (inboxCollapsed = args.isCollapsed, refresh()) : props.setChannelSectionCollapsed(args),
     };
   }
-  function clearMentions(e) {
-    if (e.hasAttribute('data-slackmoji-mentions')) {
-      e.removeAttribute('data-slackmoji-mentions');
-      if (e.getAttribute('data-qa-channel-sidebar-channel-is-muted') !== 'true') {
-        e.classList.remove('p-channel_sidebar__channel--muted');
-      }
-    }
-    e.querySelector('.slackmoji-mentions-bell')?.remove();
-  }
-  function mentionsBadge() {
-    const badge = document.createElement('span');
-    badge.className = 'slackmoji-mentions-bell';
-    badge.setAttribute('role', 'img'); badge.setAttribute('aria-label', 'Just mentions');
-    badge.title = 'Just mentions';
-    const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-    svg.setAttribute('viewBox', '0 0 20 20'); svg.setAttribute('aria-hidden', 'true');
-    const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
-    path.setAttribute('d', 'M8.5 4V3a1.5 1.5 0 0 1 3 0v1M8 16a2 2 0 0 0 4 0M5 8a5 4 0 0 1 10 0v3.5l2 3V16H3v-1.5l2-3Z');
-    path.setAttribute('fill', 'none'); path.setAttribute('stroke', 'currentColor');
-    path.setAttribute('stroke-width', '1.5'); path.setAttribute('stroke-linecap', 'round');
-    path.setAttribute('stroke-linejoin', 'round'); svg.append(path); badge.append(svg);
-    return badge;
-  }
   function decorate() {
-    const channels = new Map(model.snapshot().channels.map(c => [c.id, c]));
     for (const e of document.querySelectorAll('[data-qa-channel-sidebar-channel-id]')) {
       const id = e.getAttribute('data-qa-channel-sidebar-channel-id'), emoji = model.binding(id)?.emoji || '';
-      if (channels.get(id)?.notificationMode === 'mentions') {
-        e.setAttribute('data-slackmoji-mentions', 'true');
-        e.classList.add('p-channel_sidebar__channel--muted');
-        if (!e.querySelector('.slackmoji-mentions-bell')) {
-          e.insertBefore(mentionsBadge(), e.querySelector('.p-channel_sidebar__channel_suffix'));
-        }
-      } else clearMentions(e);
       const icon = e.querySelector('.p-channel_sidebar__channel_icon_prefix');
       const symbol = icon?.querySelector('[data-sidebar-channel-icon]')?.getAttribute('data-sidebar-channel-icon');
       const replacement = ['channel', 'lock'].includes(symbol) ? emoji : '';
@@ -235,7 +200,6 @@ export function createAdapter(model, onChange, onFailure) {
   function stop() {
     if (stopped) return;
     stopped = true; clearTimeout(timer); unsubscribe?.(); observer?.disconnect();
-    document.querySelectorAll('[data-slackmoji-mentions]').forEach(clearMentions);
     if (sidebar && originalRender) { sidebar.render = originalRender; sidebar.forceUpdate(); }
     document.querySelectorAll('[data-slackmoji-emoji]').forEach(e => e.removeAttribute('data-slackmoji-emoji'));
   }

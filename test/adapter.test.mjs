@@ -3,11 +3,12 @@ import assert from 'node:assert/strict';
 import { createAdapter } from '../adapter.mjs';
 import { createModel } from '../model.mjs';
 
-function setup(t) {
+function setup(t, createThreadAttention) {
   class ChannelRow {
     constructor(id, section) {
       this.key = this.id = id;
       this.type = 'channel';
+      this.height = 28;
       this.channelSection = section;
       this.parentRowKey = `sectionHeading-${section.id}`;
     }
@@ -75,7 +76,7 @@ function setup(t) {
   // Evaluate the stringified factory just as the renderer bundle does.
   const factory = new Function('document', 'MutationObserver', `return (${createAdapter.toString()})`)(document, Observer);
   const model = createModel({ workspaceId: 'T1', sections: [] });
-  const adapter = factory(model, () => {}, message => assert.fail(message));
+  const adapter = factory(model, () => {}, message => assert.fail(message), createThreadAttention);
   t.after(() => adapter.stop());
   return {
     sidebar, adapter, model, nativeCalls, state,
@@ -162,4 +163,27 @@ test('keeps the selected conversation in Needs Attention until selection moves a
   adapter.refresh();
   assert.equal(attention(), undefined);
   assert.equal(rows().find(row => row.id === 'D1').parentRowKey, 'sectionHeading-direct_messages');
+});
+
+test('renders separate thread actions in a thread-only Needs Attention group', t => {
+  const threads = ['1700000000.000001', '1700000000.000002'].map(ts => ({
+    id: `slackmoji-thread-C1-${ts}`, ts, label: '#example', unread: true,
+  }));
+  const opened = [];
+  const { attention, rows, sidebar, adapter } = setup(t, () => ({
+    items: () => threads, open: thread => opened.push(thread), refresh() {}, stop() {},
+  }));
+  sidebar.props.unreadIds = sidebar.props.mentionIds = [];
+  adapter.refresh();
+  const heading = attention();
+  assert.match(heading.renderRow().props.children, /❗ Needs Attention · 2/);
+  assert.deepEqual(heading.channelIds, []);
+  assert.equal(heading['aria-owns'], threads.map(thread => thread.id).join(' '));
+  assert.equal(adapter.status().needsAttentionThreads, 2);
+  rows().find(row => row.id === threads[1].id).renderRow().props.onClick();
+  assert.deepEqual(opened, [threads[1]]);
+  assert.equal(rows().find(row => row.id === 'C1').parentRowKey, 'sectionHeading-L1');
+  adapter.collapseAll();
+  assert.equal(attention().isCollapsed, true);
+  assert.equal(rows().some(row => row.id === threads[0].id), false);
 });

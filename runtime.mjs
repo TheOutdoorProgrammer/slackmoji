@@ -1,4 +1,4 @@
-export function installOverlay({ createModel, createAdapter, createEditor, css }) {
+export function installOverlay({ createModel, createAdapter, createEditor, createThreadAttention, css }) {
   const name = '__slackmoji';
   const workspace = location.pathname.match(/^\/client\/([^/]+)/)?.[1];
   if (!['app.slack.com', 'app.slack-gov.com'].includes(location.hostname) || !/^T[A-Z0-9]+$/.test(workspace || '')) return { skipped: true };
@@ -42,9 +42,16 @@ export function installOverlay({ createModel, createAdapter, createEditor, css }
       .slackmoji-local-section{background:none;border:0;color:inherit;font:inherit;font-weight:700;width:100%;height:100%;
         text-align:left;padding-left:16px;cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
       .slackmoji-local-section:focus-visible{outline:2px solid currentColor;outline-offset:-2px;}
+      .slackmoji-thread-row{display:flex;align-items:center;gap:6px;width:100%;height:100%;box-sizing:border-box;
+        background:none;border:0;border-radius:6px;color:inherit;font:inherit;text-align:left;padding:0 8px 0 28px;cursor:pointer;}
+      .slackmoji-thread-row:is(:hover,[aria-current="true"]){background:color-mix(in srgb,currentColor 12%,transparent);}
+      .slackmoji-thread-row:focus-visible{outline:2px solid currentColor;outline-offset:-2px;}
+      .slackmoji-thread-row[data-unread="true"]{font-weight:700;}
+      .slackmoji-thread-name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+      .slackmoji-thread-time{margin-left:auto;white-space:nowrap;font-size:.85em;opacity:.8;}
     `;
     document.head.append(style);
-    adapter = createAdapter(model, () => { save(); editor?.refresh(); }, failed);
+    adapter = createAdapter(model, () => { save(); editor?.refresh(); }, failed, createThreadAttention);
     editor = createEditor(model, {
       move: (id, section) => adapter.move(id, section),
       collapseAll: () => adapter.collapseAll(),

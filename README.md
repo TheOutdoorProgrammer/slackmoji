@@ -46,10 +46,11 @@ Within each emoji group, unmuted channels come first, followed by muted channels
 Changing a channel's mute setting updates its position automatically.
 A blank emoji keeps the native channel icon.
 
-**Needs Attention** appears above your regular channel sections when there are unread channels, DMs, or group DMs.
-It uses Slack's mute setting to exclude muted conversations. Other notification preferences do not affect the group.
-If you open a conversation from Needs Attention, it stays there while you're viewing it, even after Slack marks it read.
-When you switch away, read conversations return to their usual sections and the group disappears when empty.
+**❗ Needs Attention** appears above your regular sections for unread channels, DMs, group DMs, and followed threads.
+Each unread thread has its own row with the conversation name and the original post's timestamp. Click it to open that specific thread in Slack.
+The group excludes muted conversations and their threads. Other notification preferences do not affect the group.
+An item you open from Needs Attention stays there while you're viewing it, even after Slack marks it read.
+When you switch away, read conversations return to their usual sections and read thread rows disappear. The group disappears when empty.
 This temporary view is local to Slackmoji.
 
 **Collapse all**, below More in the far-left navigation rail, collapses the sidebar sections in the current workspace.

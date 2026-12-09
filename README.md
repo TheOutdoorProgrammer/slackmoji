@@ -46,9 +46,15 @@ Within each emoji group, unmuted channels come first, followed by muted channels
 Changing a channel's mute setting updates its position automatically.
 A blank emoji keeps the native channel icon.
 
+**Needs Attention** appears above your regular channel sections when there are unread channels, DMs, or group DMs.
+It uses Slack's mute setting to exclude muted conversations. Other notification preferences do not affect the group.
+As Slack marks the activity read, conversations return to their usual sections and the group disappears when empty.
+This temporary view is local to Slackmoji.
+
 **Collapse all**, below More in the far-left navigation rail, collapses the sidebar sections in the current workspace.
-It also collapses the temporary Unorganized section.
-These are Slack's regular section-collapse settings; you can reopen each section normally.
+It also collapses the temporary Needs Attention and Unorganized sections.
+Slack's regular section-collapse settings can sync, while the temporary sections collapse locally.
+You can reopen each section using its heading.
 
 Existing custom section assignments are imported on first use with blank emojis.
 New unassigned channels appear in Unorganized until you assign them.

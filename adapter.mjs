@@ -1,8 +1,11 @@
 export function createAdapter(model, onChange, onFailure) {
   const selector = '[role="tree"][aria-label="Channels and direct messages"]';
   const inboxID = 'slackmoji-unorganized';
+  const attentionID = 'slackmoji-needs-attention';
+  const localSectionIDs = new Set([attentionID, inboxID]);
+  const collapsedLocalSections = new Set();
   let sidebar, store, originalRender, unsubscribe, timer, observer, stopped = false;
-  let inboxCollapsed = false, moving = false, sampleChannel, moveAction;
+  let workspaceId, moving = false, sampleChannel, moveAction;
   const propsOf = el => el?.[Object.keys(el).find(k => k.startsWith('__reactProps$'))];
   const fiberOf = el => el?.[Object.keys(el).find(k => k.startsWith('__reactFiber$'))];
   function discover() {
@@ -15,30 +18,56 @@ export function createAdapter(model, onChange, onFailure) {
     }
     if (!sidebar || !store || !Array.isArray(sidebar.props.rows)) throw new Error('Slack sidebar adapter unavailable.');
   }
+  function sectionPlacement(nativeSections) {
+    const placement = new Map();
+    for (const s of nativeSections) for (const id of s.channelsAssociatedOrdered) {
+      if (!placement.has(id) || s.channelSection.type === 'standard') placement.set(id, s.channelSection);
+    }
+    return placement;
+  }
+  const isChannel = (id, c) => /^[CG][A-Z0-9]+$/.test(id) &&
+    c && !c.is_im && !c.is_mpim && !c.is_file && !c.is_record_channel;
   function snapshot() {
     const state = store.getState(), sectionState = state.channelSections;
-    const workspaceId = sidebar.props.teamId;
     const nativeSections = Object.values(sidebar.props.sidebarSections);
     const sections = nativeSections.map(s => ({
       id: s.channelSection.id, name: s.channelSection.name,
       custom: s.channelSection.type === 'standard', emoji: s.channelSection.emoji,
     }));
-    const placement = new Map();
-    for (const s of nativeSections) for (const id of s.channelsAssociatedOrdered) {
-      if (!placement.has(id) || s.channelSection.type === 'standard') placement.set(id, s.channelSection.id);
-    }
+    const placement = sectionPlacement(nativeSections);
     const channels = [];
     // Slack's immutable channel map keeps records on its prototype chain.
     for (const id in state.channels) {
-      if (!/^[CG][A-Z0-9]+$/.test(id)) continue;
       const c = state.channels[id];
-      if (!c || c.is_im || c.is_mpim || c.is_file || c.is_record_channel) continue;
+      if (!isChannel(id, c)) continue;
       channels.push({ id, name: c.name || id, member: typeof c.is_member === 'boolean' ? c.is_member : undefined,
         unknown: Boolean(c.isUnknown || c.isNonExistent), archived: c.is_archived === true,
         muted: state.mutedChannels?.[id]?.isMuted === true,
-        sectionId: placement.get(id), private: Boolean(c.is_private) });
+        sectionId: placement.get(id)?.id, private: Boolean(c.is_private) });
     }
-    return { workspaceId, hydrated: sectionState?.hasChannelSectionsBeenHydrated === true, channels, sections };
+    return { workspaceId: sidebar.props.teamId, hydrated: sectionState?.hasChannelSectionsBeenHydrated === true, channels, sections };
+  }
+  function attentionChannels(props) {
+    if (props.teamId !== workspaceId) return [];
+    const state = store.getState();
+    const unread = Array.isArray(props.unreadIds) ? props.unreadIds : [];
+    const mentions = Array.isArray(props.mentionIds) ? props.mentionIds : [];
+    const candidates = new Set([...unread, ...mentions]);
+    const channels = [];
+    for (const id of candidates) {
+      if (!/^[CGD][A-Z0-9]+$/.test(id)) continue;
+      const c = state.channels?.[id];
+      const direct = c?.is_im === true || c?.is_mpim === true;
+      const available = direct ? c.is_member !== false : isChannel(id, c) && c.is_member === true;
+      if (!available || c.is_archived || c.isUnknown || c.isNonExistent || state.mutedChannels?.[id]?.isMuted === true) continue;
+      channels.push({ id, name: c.name || id, direct });
+    }
+    return channels.sort((a, b) => a.name.localeCompare(b.name, 'en', { sensitivity: 'base' }) || a.id.localeCompare(b.id));
+  }
+  function setLocalSectionCollapsed(id, collapsed) {
+    if (collapsed) collapsedLocalSections.add(id);
+    else collapsedLocalSections.delete(id);
+    refresh();
   }
   const copyRow = (row, changes) => Object.create(Object.getPrototypeOf(row), {
     ...Object.getOwnPropertyDescriptors(row),
@@ -46,52 +75,87 @@ export function createAdapter(model, onChange, onFailure) {
       [key, { value, enumerable: true, writable: true, configurable: true }])),
   });
   function transform(props) {
-    if (props.isEditMode || props.isChannelDraggingOverSidebar || props.isChannelSectionDraggingOverSidebar) return props;
-    const pending = model.unorganized(), pendingIDs = new Set(pending.map(c => c.id));
-    sampleChannel = props.rows.find(r => r.type === 'channel') || sampleChannel;
-    let rows = props.rows.filter(r => !(r.type === 'channel' && pendingIDs.has(r.id)));
+    if (props.teamId !== workspaceId || props.isEditMode || props.isChannelDraggingOverSidebar ||
+        props.isChannelSectionDraggingOverSidebar || props.isEntityDraggingOverSidebar) return props;
+    const nativeRows = new Map(props.rows.filter(r => r.type === 'channel').map(r => [r.id, r]));
+    sampleChannel = nativeRows.values().next().value || sampleChannel;
+    const template = props.rows.find(r => r.type === 'sectionHeading');
+    const attention = template && sampleChannel ? attentionChannels(props) : [];
+    if (!attention.length) collapsedLocalSections.delete(attentionID);
+    const localIDs = new Set(attention.map(c => c.id));
+    const pending = template && sampleChannel ? model.unorganized().filter(c => !localIDs.has(c.id)) : [];
+    pending.forEach(c => localIDs.add(c.id));
+    const affectedSections = new Set();
+    const rows = props.rows.filter(r => {
+      if (r.type !== 'channel' || !localIDs.has(r.id)) return true;
+      affectedSections.add(r.channelSection.id);
+      return false;
+    });
     const sectionIDs = new Set(rows.filter(r => r.type === 'channel').map(r => r.channelSection.id));
     for (const sectionId of sectionIDs) {
       const slots = [], channels = [];
       rows.forEach((r, i) => { if (r.type === 'channel' && r.channelSection.id === sectionId) { slots.push(i); channels.push(r); } });
-      if (!model.order(sectionId).length) continue;
-      channels.sort((a, b) => model.compare(sectionId, a.id, b.id));
+      const hasOrder = model.order(sectionId).length > 0;
+      if (!hasOrder && !affectedSections.has(sectionId)) continue;
+      if (hasOrder) channels.sort((a, b) => model.compare(sectionId, a.id, b.id));
       slots.forEach((slot, i) => { rows[slot] = copyRow(channels[i], {
         index: i, sectionChannelIndex: i, 'aria-posinset': i + 1, 'aria-setsize': channels.length,
       }); });
     }
     let sidebarSections = props.sidebarSections;
-    if (pending.length && sampleChannel) {
-      const template = props.rows.find(r => r.type === 'sectionHeading');
-      if (!template) throw new Error('Slack section shape changed.');
-      const section = { id: inboxID, name: 'Unorganized', emoji: 'inbox_tray', type: 'standard', isClientLocal: true };
+    if (localIDs.size) {
+      const nativeSections = Object.values(props.sidebarSections);
+      const placement = sectionPlacement(nativeSections);
+      const defaultChannels = nativeSections.find(s => s.channelSection.type === 'channels')?.channelSection;
+      const defaultDMs = nativeSections.find(s => s.channelSection.type === 'direct_messages')?.channelSection;
       const element = sampleChannel.renderRow({ rowSectionPositioning: props.rowSectionPositioning });
-      const heading = copyRow(template, {
-        id: `sectionHeading-${inboxID}`, key: `sectionHeading-${inboxID}`, channelSection: section,
-        channelIds: pending.map(c => c.id), menuChannelIds: [], isCollapsed: inboxCollapsed,
-        'aria-label': 'Unorganized', 'aria-expanded': !inboxCollapsed,
-        renderRow() {
-          return { ...element, type: 'button', key: null, props: {
-            type: 'button', className: 'slackmoji-inbox', 'aria-expanded': !inboxCollapsed,
-            onClick: () => { inboxCollapsed = !inboxCollapsed; refresh(); },
-            onContextMenu: e => { e.preventDefault(); e.stopPropagation(); },
-            children: `${inboxCollapsed ? '▸' : '▾'} 📥 Unorganized · ${pending.length}`,
-          } };
-        },
+      let insertAt = rows.findIndex(r => r.type === 'sectionHeading');
+      sidebarSections = { ...sidebarSections };
+      function insertLocalSection(id, name, emoji, icon, channels) {
+        if (!channels.length) return;
+        const section = { id, name, emoji, type: 'standard', isClientLocal: true };
+        const key = `sectionHeading-${id}`;
+        const channelIds = channels.map(c => c.id);
+        const isCollapsed = collapsedLocalSections.has(id);
+        const heading = copyRow(template, {
+          id: key, key, channelSection: section, channelIds, menuChannelIds: [], isCollapsed,
+          'aria-label': name, 'aria-expanded': !isCollapsed,
+          renderRow() {
+            return { ...element, type: 'button', key: null, props: {
+              type: 'button', className: 'slackmoji-local-section', 'aria-expanded': !isCollapsed,
+              'aria-controls': this['aria-owns'] || undefined,
+              onClick: () => setLocalSectionCollapsed(id, !isCollapsed),
+              onContextMenu: e => { e.preventDefault(); e.stopPropagation(); },
+              children: `${isCollapsed ? '▸' : '▾'} ${icon}${name} · ${channels.length}`,
+            } };
+          },
+        });
+        const extra = [heading];
+        if (!isCollapsed) channels.forEach((c, i) => {
+          const native = nativeRows.get(c.id);
+          const home = native?.channelSection || placement.get(c.id) || (c.direct ? defaultDMs : defaultChannels);
+          extra.push(copyRow(native || sampleChannel, {
+            id: c.id, key: c.id, parentRowKey: key,
+            // Slack uses this section for the channel's native actions.
+            channelSection: home || sampleChannel.channelSection,
+            index: i, sectionChannelIndex: i, 'aria-posinset': i + 1, 'aria-setsize': channels.length,
+            ...(native ? {} : { pinnedIndex: undefined, isDropLanding: false, isHighlightedInAgentsTree: false }),
+          }));
+        });
+        rows.splice(insertAt, 0, ...extra);
+        insertAt += extra.length;
+        sidebarSections[id] = {
+          ...nativeSections[0], channelSection: section, isCollapsed,
+          channelsOrdered: channelIds, channelsAssociatedOrdered: channelIds,
+        };
+      }
+      insertLocalSection(attentionID, 'Needs Attention', 'bell', '', attention);
+      insertLocalSection(inboxID, 'Unorganized', 'inbox_tray', '📥 ', pending);
+      const topLevelCount = rows.filter(r => r['aria-level'] === 1).length;
+      let position = 0;
+      rows.forEach((r, i) => {
+        if (r['aria-level'] === 1) rows[i] = copyRow(r, { 'aria-posinset': ++position, 'aria-setsize': topLevelCount });
       });
-      const extra = [heading];
-      if (!inboxCollapsed) pending.forEach((c, i) => {
-        const native = props.sidebarSections[c.sectionId]?.channelSection || sampleChannel.channelSection;
-        extra.push(copyRow(sampleChannel, {
-          id: c.id, key: c.id, channelSection: native, parentRowKey: heading.key,
-          index: i, sectionChannelIndex: i, 'aria-posinset': i + 1, 'aria-setsize': pending.length,
-        }));
-      });
-      rows.splice(rows.findIndex(r => r.type === 'sectionHeading'), 0, ...extra);
-      sidebarSections = { ...sidebarSections, [inboxID]: {
-        ...Object.values(sidebarSections)[0], channelSection: section, isCollapsed: inboxCollapsed,
-        channelsOrdered: pending.map(c => c.id), channelsAssociatedOrdered: pending.map(c => c.id),
-      } };
     }
     const rowPosition = { ...props.rowSectionPositioning.rowPosition };
     for (let i = 0; i < rows.length; i++) {
@@ -109,8 +173,8 @@ export function createAdapter(model, onChange, onFailure) {
       }; });
     }
     return { ...props, rows, sidebarSections, rowSectionPositioning: { ...props.rowSectionPositioning, rowPosition },
-      setChannelSectionCollapsed: args => args.channelSectionId === inboxID
-        ? (inboxCollapsed = args.isCollapsed, refresh()) : props.setChannelSectionCollapsed(args),
+      setChannelSectionCollapsed: args => localSectionIDs.has(args.channelSectionId)
+        ? setLocalSectionCollapsed(args.channelSectionId, args.isCollapsed) : props.setChannelSectionCollapsed(args),
     };
   }
   function decorate() {
@@ -144,8 +208,12 @@ export function createAdapter(model, onChange, onFailure) {
   }
   async function obtainMoveAction(channelID) {
     if (moveAction) return moveAction;
-    const sectionId = snapshot().channels.find(c => c.id === channelID)?.sectionId;
-    if (sectionId) sidebar.props.setChannelSectionCollapsed({ channelSectionId: sectionId, isCollapsed: false, reason: 'emoji-editor' });
+    if (attentionChannels(sidebar.props).some(c => c.id === channelID)) setLocalSectionCollapsed(attentionID, false);
+    else if (model.unorganized().some(c => c.id === channelID)) setLocalSectionCollapsed(inboxID, false);
+    else {
+      const sectionId = snapshot().channels.find(c => c.id === channelID)?.sectionId;
+      if (sectionId) sidebar.props.setChannelSectionCollapsed({ channelSectionId: sectionId, isCollapsed: false, reason: 'emoji-editor' });
+    }
     await waitFor(() => sidebar.ChannelList?.ensureItemInView);
     sidebar.ChannelList.ensureItemInView(channelID);
     const channel = await waitFor(() => document.querySelector(`[data-qa-channel-sidebar-channel-id="${channelID}"]`));
@@ -193,7 +261,8 @@ export function createAdapter(model, onChange, onFailure) {
     for (const section of sections) sidebar.props.setChannelSectionCollapsed({
       channelSectionId: section.channelSection.id, isCollapsed: true, reason: 'slackmoji-collapse-all',
     });
-    inboxCollapsed = true;
+    if (attentionChannels(sidebar.props).length) collapsedLocalSections.add(attentionID);
+    collapsedLocalSections.add(inboxID);
     refresh();
     return sections.length;
   }
@@ -203,7 +272,9 @@ export function createAdapter(model, onChange, onFailure) {
     if (sidebar && originalRender) { sidebar.render = originalRender; sidebar.forceUpdate(); }
     document.querySelectorAll('[data-slackmoji-emoji]').forEach(e => e.removeAttribute('data-slackmoji-emoji'));
   }
-  discover(); model.reconcile(snapshot());
+  discover();
+  workspaceId = sidebar.props.teamId;
+  model.reconcile(snapshot());
   originalRender = sidebar.render;
   sidebar.render = function () {
     const originalProps = this.props;
@@ -221,5 +292,6 @@ export function createAdapter(model, onChange, onFailure) {
   refresh();
   return { refresh, move, collapseAll, stop, snapshot, healthy: () => !stopped && document.querySelector(selector)?.isConnected,
     status: () => ({ active: !stopped, channels: model.snapshot().channels.filter(c => c.member).length,
-      assigned: Object.keys(model.serialize().bindings).length, unorganized: model.unorganized().length }) };
+      assigned: Object.keys(model.serialize().bindings).length, unorganized: model.unorganized().length,
+      needsAttention: stopped ? 0 : attentionChannels(sidebar.props).length }) };
 }

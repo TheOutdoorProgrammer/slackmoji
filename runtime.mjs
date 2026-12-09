@@ -39,7 +39,9 @@ export function installOverlay({ createModel, createAdapter, createEditor, css }
       }
       [role="treeitem"]:is(:hover,:focus-within) .p-channel_sidebar__channel_icon_prefix[data-slackmoji-emoji] > [data-sidebar-channel-icon]{opacity:1;}
       [role="treeitem"]:is(:hover,:focus-within) .p-channel_sidebar__channel_icon_prefix[data-slackmoji-emoji]::after{opacity:0;}
-      .slackmoji-inbox{background:none;border:0;color:inherit;font:inherit;font-weight:700;width:100%;height:100%;text-align:left;padding-left:16px;cursor:pointer;}
+      .slackmoji-local-section{background:none;border:0;color:inherit;font:inherit;font-weight:700;width:100%;height:100%;
+        text-align:left;padding-left:16px;cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+      .slackmoji-local-section:focus-visible{outline:2px solid currentColor;outline-offset:-2px;}
     `;
     document.head.append(style);
     adapter = createAdapter(model, () => { save(); editor?.refresh(); }, failed);

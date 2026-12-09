@@ -1,0 +1,139 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createAdapter } from '../adapter.mjs';
+import { createModel } from '../model.mjs';
+
+function setup(t) {
+  class ChannelRow {
+    constructor(id, section) {
+      this.key = this.id = id;
+      this.type = 'channel';
+      this.channelSection = section;
+      this.parentRowKey = `sectionHeading-${section.id}`;
+    }
+    get 'aria-level'() { return 2; }
+    renderRow() { return { type: 'channel', props: { id: this.id, section: this.channelSection.id } }; }
+  }
+  class ChannelSidebar {
+    render() { return this.props; }
+    forceUpdate() { this.result = this.render(); }
+  }
+
+  const sidebar = new ChannelSidebar();
+  const nativeCalls = [];
+  const open = { id: 'L1', name: 'Open', type: 'standard' };
+  const closed = { id: 'L2', name: 'Closed', type: 'standard' };
+  const defaultSection = { id: 'channels', name: 'Channels', type: 'channels' };
+  const directSection = { id: 'direct_messages', name: 'Direct messages', type: 'direct_messages' };
+  const section = (channelSection, channelsAssociatedOrdered, isCollapsed = false) =>
+    ({ channelSection, channelsAssociatedOrdered, isCollapsed });
+  const heading = channelSection => ({
+    type: 'sectionHeading', key: `sectionHeading-${channelSection.id}`, channelSection, 'aria-level': 1,
+  });
+  sidebar.props = {
+    teamId: 'T1', rows: [{ type: 'pageLink', 'aria-level': 1 }, heading(open), new ChannelRow('C1', open),
+      new ChannelRow('C3', open), heading(closed), heading(defaultSection), new ChannelRow('C7', defaultSection),
+      heading(directSection), new ChannelRow('D1', directSection), new ChannelRow('D2', directSection)],
+    sidebarSections: {
+      L1: section(open, ['C1', 'C3', 'C4', 'C5', 'C6', 'C8']),
+      L2: section(closed, ['C2'], true),
+      channels: section(defaultSection, ['C7']),
+      direct_messages: section(directSection, ['D1', 'D2']),
+    },
+    rowSectionPositioning: { rowPosition: {} },
+    unreadIds: ['C1', 'C3', 'C4', 'C5', 'C6', 'C7', 'C8', 'C9', 'D1', 'D2'],
+    mentionIds: ['C2', 'C4', 'C8', 'D1'],
+    setChannelSectionCollapsed: args => nativeCalls.push(args),
+  };
+  const member = name => ({ name, is_member: true });
+  const state = {
+    channelSections: { hasChannelSectionsBeenHydrated: true },
+    channels: Object.assign(Object.create({ C2: member('a-closed') }), {
+      C1: member('b-open'), C3: member('c-ordinary-unread'), C4: member('d-muted'),
+      C5: { ...member('e-archived'), is_archived: true }, C6: { is_member: false },
+      C7: member('f-unorganized'), C8: member('g-disabled-notifications'),
+      C9: { name: 'h-group-dm', is_mpim: true }, D1: { name: 'i-dm', is_im: true },
+      D2: { name: 'j-muted-dm', is_im: true },
+    }),
+    mutedChannels: { C4: { isMuted: true }, D2: { isMuted: true } },
+    prefs: { user: { all_notifications_prefs: {
+      global: { global_desktop: 'mentions_dms' },
+      channels: { C1: { desktop: 'everything' }, C5: { desktop: 'everything' },
+        C6: { desktop: 'everything' }, C7: { desktop: 'everything' }, C8: { desktop: 'nothing' } },
+    } } },
+  };
+  const store = { getState: () => state, subscribe: () => () => {} };
+  const tree = { __reactFiber$test: {
+    type: ChannelSidebar, stateNode: sidebar, return: { memoizedProps: { store } },
+  } };
+  const document = { querySelector: () => tree, querySelectorAll: () => [] };
+  class Observer {
+    observe() {}
+    disconnect() {}
+  }
+  // Evaluate the stringified factory just as the renderer bundle does.
+  const factory = new Function('document', 'MutationObserver', `return (${createAdapter.toString()})`)(document, Observer);
+  const model = createModel({ workspaceId: 'T1', sections: [] });
+  const adapter = factory(model, () => {}, message => assert.fail(message));
+  t.after(() => adapter.stop());
+  return {
+    sidebar, adapter, model, nativeCalls, state,
+    rows: () => sidebar.result.rows,
+    attention: () => sidebar.result.rows.find(row => row['aria-label'] === 'Needs Attention'),
+  };
+}
+
+test('promotes unread unmuted channels and DMs, including conversations with no visible row', t => {
+  const { rows, attention, model, adapter, sidebar } = setup(t);
+  const group = attention();
+  assert.equal(rows()[1], group);
+  const promoted = ['C2', 'C1', 'C3', 'C7', 'C8', 'C9', 'D1'];
+  assert.deepEqual(group.channelIds, promoted);
+  assert.equal(adapter.status().needsAttention, promoted.length);
+  assert.deepEqual(rows().filter(row => row.type === 'channel').map(row => row.id), [...promoted, 'D2']);
+  assert.deepEqual(rows().slice(2, 2 + promoted.length).map(row => row.renderRow().props.section),
+    ['L2', 'L1', 'L1', 'channels', 'L1', 'direct_messages', 'direct_messages']);
+  assert.equal(rows()[2].parentRowKey, group.key);
+  assert.equal(rows()[2]['aria-setsize'], promoted.length);
+  assert.equal(group.renderRow().props['aria-controls'], promoted.join(' '));
+  assert.equal(rows().find(row => row.id === 'D2')['aria-setsize'], 1);
+  assert.equal(model.binding('C1').sectionId, 'L1');
+  assert.equal(model.binding('C2').sectionId, 'L2');
+  assert.equal(model.binding('C7'), undefined);
+  assert.equal(sidebar.props.rows.some(row => row === group), false);
+});
+
+test('collapses locally, restores rows as activity clears, and bypasses native edit mode', t => {
+  const { rows, attention, model, adapter, sidebar, nativeCalls, state } = setup(t);
+  const saved = model.serialize();
+  attention().renderRow().props.onClick();
+  assert.equal(attention().isCollapsed, true);
+  assert.deepEqual(rows().filter(row => row.type === 'channel').map(row => row.id), ['D2']);
+  sidebar.result.setChannelSectionCollapsed({ channelSectionId: attention().channelSection.id, isCollapsed: false });
+  assert.equal(attention().isCollapsed, false);
+  assert.deepEqual(nativeCalls, []);
+
+  sidebar.props.isEditMode = true;
+  adapter.refresh();
+  assert.equal(rows(), sidebar.props.rows);
+  sidebar.props.isEditMode = false;
+  adapter.refresh();
+  attention().renderRow().props.onClick();
+  sidebar.props.unreadIds = sidebar.props.mentionIds = [];
+  adapter.refresh();
+  assert.equal(attention(), undefined);
+  assert.equal(rows().find(row => row.id === 'C1').parentRowKey, 'sectionHeading-L1');
+  assert.equal(rows().find(row => row.id === 'C7').parentRowKey, 'sectionHeading-slackmoji-unorganized');
+  assert.equal(rows().find(row => row.id === 'D1').parentRowKey, 'sectionHeading-direct_messages');
+
+  sidebar.props.unreadIds = ['C3'];
+  adapter.refresh();
+  assert.deepEqual(attention().channelIds, ['C3']);
+  assert.equal(attention().isCollapsed, false);
+  state.mutedChannels.C3 = { isMuted: true };
+  adapter.refresh();
+  assert.equal(attention(), undefined);
+  assert.deepEqual(model.serialize(), saved);
+  adapter.stop();
+  assert.equal(rows(), sidebar.props.rows);
+});

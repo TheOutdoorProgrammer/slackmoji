@@ -6,6 +6,7 @@ export function createAdapter(model, onChange, onFailure) {
   const collapsedLocalSections = new Set();
   let sidebar, store, originalRender, unsubscribe, timer, observer, stopped = false;
   let workspaceId, moving = false, sampleChannel, moveAction;
+  let attentionIDs = new Set();
   const propsOf = el => el?.[Object.keys(el).find(k => k.startsWith('__reactProps$'))];
   const fiberOf = el => el?.[Object.keys(el).find(k => k.startsWith('__reactFiber$'))];
   function discover() {
@@ -53,6 +54,8 @@ export function createAdapter(model, onChange, onFailure) {
     const unread = Array.isArray(props.unreadIds) ? props.unreadIds : [];
     const mentions = Array.isArray(props.mentionIds) ? props.mentionIds : [];
     const candidates = new Set([...unread, ...mentions]);
+    // Slack clears unread IDs while the conversation is still selected.
+    if (attentionIDs.has(props.selectedItemId)) candidates.add(props.selectedItemId);
     const channels = [];
     for (const id of candidates) {
       if (!/^[CGD][A-Z0-9]+$/.test(id)) continue;
@@ -75,14 +78,19 @@ export function createAdapter(model, onChange, onFailure) {
       [key, { value, enumerable: true, writable: true, configurable: true }])),
   });
   function transform(props) {
-    if (props.teamId !== workspaceId || props.isEditMode || props.isChannelDraggingOverSidebar ||
+    if (props.teamId !== workspaceId) {
+      attentionIDs.clear();
+      return props;
+    }
+    if (props.isEditMode || props.isChannelDraggingOverSidebar ||
         props.isChannelSectionDraggingOverSidebar || props.isEntityDraggingOverSidebar) return props;
     const nativeRows = new Map(props.rows.filter(r => r.type === 'channel').map(r => [r.id, r]));
     sampleChannel = nativeRows.values().next().value || sampleChannel;
     const template = props.rows.find(r => r.type === 'sectionHeading');
     const attention = template && sampleChannel ? attentionChannels(props) : [];
     if (!attention.length) collapsedLocalSections.delete(attentionID);
-    const localIDs = new Set(attention.map(c => c.id));
+    attentionIDs = new Set(attention.map(c => c.id));
+    const localIDs = new Set(attentionIDs);
     const pending = template && sampleChannel ? model.unorganized().filter(c => !localIDs.has(c.id)) : [];
     pending.forEach(c => localIDs.add(c.id));
     const affectedSections = new Set();
@@ -165,7 +173,12 @@ export function createAdapter(model, onChange, onFailure) {
       for (let j = i + 1; j < rows.length && rows[j].type !== 'sectionHeading'; j++) {
         if (rows[j].type === 'channel') members.push(rows[j]);
       }
-      rows[i] = copyRow(r, { 'aria-owns': members.map(c => c.key).join(' ') });
+      const headingProps = { 'aria-owns': members.map(c => c.key).join(' ') };
+      // Slack can resolve a conversation to its old heading when scrolling.
+      if (!localSectionIDs.has(r.channelSection.id) && r.channelIds?.some(id => attentionIDs.has(id))) {
+        headingProps.channelIds = r.channelIds.filter(id => !attentionIDs.has(id));
+      }
+      rows[i] = copyRow(r, headingProps);
       rowPosition[r.key] = { isFirstInSection: true, isLastInSection: !members.length, position: members.length ? 'top-half' : 'middle' };
       members.forEach((c, n) => { rowPosition[c.key] = {
         isFirstInSection: false, isLastInSection: n === members.length - 1,

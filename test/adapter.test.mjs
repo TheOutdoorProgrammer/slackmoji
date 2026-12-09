@@ -27,13 +27,14 @@ function setup(t) {
   const directSection = { id: 'direct_messages', name: 'Direct messages', type: 'direct_messages' };
   const section = (channelSection, channelsAssociatedOrdered, isCollapsed = false) =>
     ({ channelSection, channelsAssociatedOrdered, isCollapsed });
-  const heading = channelSection => ({
+  const heading = (channelSection, channelIds = []) => ({
     type: 'sectionHeading', key: `sectionHeading-${channelSection.id}`, channelSection, 'aria-level': 1,
+    channelIds, menuChannelIds: channelIds,
   });
   sidebar.props = {
-    teamId: 'T1', rows: [{ type: 'pageLink', 'aria-level': 1 }, heading(open), new ChannelRow('C1', open),
-      new ChannelRow('C3', open), heading(closed), heading(defaultSection), new ChannelRow('C7', defaultSection),
-      heading(directSection), new ChannelRow('D1', directSection), new ChannelRow('D2', directSection)],
+    teamId: 'T1', rows: [{ type: 'pageLink', 'aria-level': 1 }, heading(open, ['C1', 'C3']), new ChannelRow('C1', open),
+      new ChannelRow('C3', open), heading(closed, ['C2']), heading(defaultSection, ['C7']), new ChannelRow('C7', defaultSection),
+      heading(directSection, ['D1', 'D2']), new ChannelRow('D1', directSection), new ChannelRow('D2', directSection)],
     sidebarSections: {
       L1: section(open, ['C1', 'C3', 'C4', 'C5', 'C6', 'C8']),
       L2: section(closed, ['C2'], true),
@@ -136,4 +137,29 @@ test('collapses locally, restores rows as activity clears, and bypasses native e
   assert.deepEqual(model.serialize(), saved);
   adapter.stop();
   assert.equal(rows(), sidebar.props.rows);
+});
+
+test('keeps the selected conversation in Needs Attention until selection moves away', t => {
+  const { rows, attention, adapter, sidebar } = setup(t);
+  const home = () => rows().find(row => row.key === 'sectionHeading-L1');
+  sidebar.props.selectedItemId = 'C1';
+  sidebar.props.unreadIds = [];
+  sidebar.props.mentionIds = ['D1'];
+  adapter.refresh();
+  assert.deepEqual(attention().channelIds, ['C1', 'D1']);
+  assert.equal(rows().find(row => row.id === 'C1').parentRowKey, attention().key);
+  assert.deepEqual(home().channelIds, ['C3']);
+  assert.deepEqual(home().menuChannelIds, ['C1', 'C3']);
+
+  sidebar.props.selectedItemId = 'D1';
+  sidebar.props.mentionIds = [];
+  adapter.refresh();
+  assert.deepEqual(attention().channelIds, ['D1']);
+  assert.equal(rows().find(row => row.id === 'C1').parentRowKey, 'sectionHeading-L1');
+  assert.deepEqual(home().channelIds, ['C1', 'C3']);
+
+  sidebar.props.selectedItemId = 'C1';
+  adapter.refresh();
+  assert.equal(attention(), undefined);
+  assert.equal(rows().find(row => row.id === 'D1').parentRowKey, 'sectionHeading-direct_messages');
 });

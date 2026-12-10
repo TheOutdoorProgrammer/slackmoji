@@ -43,7 +43,8 @@ Click **🎨** beside the workspace name at the top of Slack's channel sidebar.
 Select a channel, choose its native section, and choose or paste one emoji.
 The emoji arrows set the group order within a section.
 Within each emoji group, unmuted conversations come first, followed by muted conversations, with each set sorted alphabetically.
-Mute changes update positions automatically. A blank emoji keeps the native icon.
+Conversations without an emoji appear below the emoji groups and keep their native icon.
+Mute changes update positions automatically.
 
 Choose **Group DMs** in the conversation filter to set an emoji, a local sidebar name, or **Hide from regular sidebar sections**.
 Group DMs share the emoji order of the channels in their section. Local names and hiding apply to your Slackmoji sidebar and stay on this device.
@@ -63,7 +64,7 @@ Slack's regular section-collapse settings can sync, while the temporary sections
 You can reopen each section using its heading.
 
 Existing custom section assignments are imported on first use with blank emojis.
-New unassigned channels appear in Unorganized until you assign them.
+Unorganized shows joined channels that have no custom Slack section.
 Opening a channel from Unorganized keeps the sidebar in place.
 Archived channels stay out of Unorganized and the editor.
 Renaming a channel keeps its assignment because settings use channel IDs.

@@ -57,14 +57,24 @@ test('confirmed departure clears assignment and rejoin stays unorganized across 
   const model = createModel(seed); model.reconcile(initial);
   model.reconcile({ ...initial, channels: [{ ...initial.channels[0], member: false }] });
   assert.equal(model.binding('C1'), undefined);
-  const restored = createModel(seed, model.serialize()); restored.reconcile(initial);
+  const restored = createModel(seed, model.serialize());
+  restored.reconcile({ ...initial, channels: initial.channels.map(c => c.id === 'C1' ? { ...c, sectionId: undefined } : c) });
   assert.deepEqual(restored.unorganized().map(c => c.id), ['C1']);
 });
-test('new joins need an explicit assignment even if Slack suggests a section', () => {
+test('uses native section membership even when a channel has no saved emoji preference', () => {
   const model = createModel(seed); model.reconcile(initial);
-  model.reconcile({ ...initial, channels: [...initial.channels, { id: 'C4', name: 'new', member: true, sectionId: 'L1' }] });
-  assert.equal(model.unorganized()[0].id, 'C4');
-  model.assign('C4', 'L1', '🚧'); assert.equal(model.unorganized().length, 0);
+  const channel = { id: 'C4', name: 'new', member: true };
+  model.reconcile({ ...initial, channels: [...initial.channels, channel] });
+  assert.deepEqual(model.unorganized(), [channel]);
+  model.reconcile({ ...initial, channels: [...initial.channels, { ...channel, sectionId: 'L1' }] });
+  assert.equal(model.binding('C4'), undefined);
+  assert.deepEqual(model.unorganized(), []);
+
+  model.assign('C4', 'L1', '🚧');
+  model.reconcile({ ...initial, channels: [...initial.channels, channel] });
+  assert.equal(model.emoji('C4'), '🚧');
+  assert.deepEqual(model.unorganized(), [channel]);
+  assert.deepEqual(model.autoCandidates(), []);
 });
 test('native moves are adopted and emoji order persists', () => {
   const model = createModel(seed); model.reconcile(initial);

@@ -74,6 +74,7 @@ test('restores an acknowledged native move without dispatching or matching it ag
   model.setAutoMove(warroom.id, rules[1]);
   const moved = { ...warroom, sectionId: 'L2' };
   const restored = setup(t, [moved], model.serialize());
+  assert.deepEqual(restored.model.unorganized(), []);
   await restored.organizer.refresh();
   assert.deepEqual(restored.calls, []);
   assert.equal(restored.scans(), 0);

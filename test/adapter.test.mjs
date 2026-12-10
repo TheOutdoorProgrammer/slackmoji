@@ -183,6 +183,27 @@ test('uses the Unorganized heading for a pending channel while preserving its na
   assert.deepEqual(sidebar.props.rows.find(row => row.key === nativeHeading.key).channelIds, ['C7']);
 });
 
+test('returns a natively filed unread channel below its section’s emoji groups', t => {
+  const { rows, attention, adapter, model, sidebar, state } = setup(t);
+  const open = sidebar.props.sidebarSections.L1;
+  const template = sidebar.props.rows.find(row => row.id === 'C7');
+  const home = sidebar.props.rows.find(row => row.key === 'sectionHeading-L1');
+  open.channelsAssociatedOrdered.unshift('C7');
+  home.channelIds.unshift('C7');
+  sidebar.props.rows = sidebar.props.rows.filter(row => row.id !== 'C7');
+  sidebar.props.rows.splice(2, 0, new template.constructor('C7', open.channelSection));
+  state.channels.C7.name = 'a-first-without-an-emoji';
+  model.assign('C1', 'L1', '🔧');
+  adapter.refresh();
+  assert.equal(attention().channelIds.includes('C7'), true);
+
+  sidebar.props.unreadIds = sidebar.props.mentionIds = [];
+  adapter.refresh();
+  assert.equal(model.binding('C7'), undefined);
+  assert.equal(rows().some(row => row['aria-label'] === 'Unorganized' && row.channelIds.includes('C7')), false);
+  assert.deepEqual(rows().filter(row => row.type === 'channel' && row.parentRowKey === home.key).map(row => row.id), ['C1', 'C7', 'C3']);
+});
+
 test('sorts an aliased group DM alongside channels and shows hidden unread groups in Needs Attention', t => {
   const { rows, attention, model, adapter, sidebar } = setup(t);
   const open = sidebar.props.sidebarSections.L1;

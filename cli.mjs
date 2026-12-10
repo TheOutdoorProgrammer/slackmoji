@@ -8,6 +8,8 @@ import { createModel } from './model.mjs';
 import { createAdapter } from './adapter.mjs';
 import { createEditor } from './editor.mjs';
 import { createThreadAttention } from './thread-attention.mjs';
+import { createSlackThunkFinder } from './slack-actions.mjs';
+import { createAutoOrganizer } from './auto-organize.mjs';
 import { installOverlay } from './runtime.mjs';
 import { allowedTarget } from './targets.mjs';
 
@@ -19,7 +21,11 @@ const stateDir = join(homedir(), 'Library', 'Application Support', 'slackmoji');
 const pidPath = join(stateDir, 'watch.pid');
 const enableRequestPath = join(stateDir, 'enable-next-launch');
 const enableExpression = `(()=>{const id=location.pathname.match(/^\\/client\\/(T[A-Z0-9]+)(?:\\/|$)/)?.[1];if(id)localStorage.removeItem('slackmoji.v1.'+id+'.disabled');})()`;
-const source = `(${installOverlay.toString()})({createModel:${createModel.toString()},createAdapter:${createAdapter.toString()},createEditor:${createEditor.toString()},createThreadAttention:${createThreadAttention.toString()},css:${JSON.stringify(css)}})`;
+const source = `(${installOverlay.toString()})({
+  createModel: ${createModel.toString()}, createAdapter: ${createAdapter.toString()}, createEditor: ${createEditor.toString()},
+  createThreadAttention: ${createThreadAttention.toString()}, createSlackThunkFinder: ${createSlackThunkFinder.toString()},
+  createAutoOrganizer: ${createAutoOrganizer.toString()}, css: ${JSON.stringify(css)},
+})`;
 const startup = `(()=>{let attempts=0;const timer=setInterval(()=>{if(++attempts>120){clearInterval(timer);return;}if(document.querySelector('[role="tree"][aria-label="Channels and direct messages"]')){const result=${source};if(result.active||result.disabled||result.skipped)clearInterval(timer);}},500);})();`;
 const log = (event, extra = {}) => console.log(JSON.stringify({ time: new Date().toISOString(), event, ...extra }));
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));

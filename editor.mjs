@@ -14,7 +14,10 @@ export function createEditor(model, actions, css) {
   const header = make('header');
   const titleBlock = make('div'); titleBlock.append(make('h1', 'Channel emojis', { id: 'emoji-title' }), make('p', 'Your channels. Your shorthand.'));
   const close = make('button', '×', { class: 'close', 'aria-label': 'Close emoji editor' });
-  header.append(titleBlock, close); dialog.append(header);
+  const autoTab = make('button', 'Auto-organize', { type: 'button', class: 'quiet', 'aria-pressed': 'false' });
+  const headerActions = make('div', undefined, { class: 'header-actions' });
+  headerActions.append(autoTab, close);
+  header.append(titleBlock, headerActions); dialog.append(header);
   const body = make('div', undefined, { class: 'body' }); dialog.append(body);
   const left = make('section', undefined, { class: 'channel-list', 'aria-label': 'Choose a channel' });
   const search = make('input', undefined, { type: 'search', placeholder: 'Find a channel', 'aria-label': 'Find a channel' });
@@ -24,6 +27,8 @@ export function createEditor(model, actions, css) {
   const results = make('div', undefined, { class: 'results' }); left.append(search, unorganizedLabel, results);
   const right = make('section', undefined, { class: 'details', 'aria-label': 'Channel settings' });
   body.append(left, right);
+  const automation = make('section', undefined, { class: 'automation', 'aria-label': 'Auto-organize rules', hidden: '' });
+  dialog.append(automation);
   const status = make('p', '', { role: 'status', class: 'status', 'aria-live': 'polite' });
   const footer = make('footer'); const exportButton = make('button', 'Export settings', { class: 'quiet' });
   const disable = make('button', 'Disable overlay', { class: 'quiet' });
@@ -145,9 +150,137 @@ export function createEditor(model, actions, css) {
       } finally { busy = false; save.disabled = false; }
     };
   }
+  let editingRule = -1, previewVersion = 0;
+  const automationStatus = make('p', '', { class: 'hint', role: 'status' });
+
+  function refreshAutomationStatus() {
+    const { pending, moved, issue } = actions.autoOrganize.status();
+    const text = [pending ? `${pending} waiting` : '', moved ? `${moved} organized this session` : '', issue]
+      .filter(Boolean).join(' · ');
+    if (automationStatus.textContent !== text) automationStatus.textContent = text;
+    automationStatus.hidden = !text;
+  }
+
+  function renderAutomation() {
+    previewVersion++;
+    const rules = model.autoRules();
+    const sections = model.snapshot().sections.filter(section => section.custom);
+    automation.replaceChildren(make('h2', 'Auto-organize rules'),
+      make('p', 'The first matching rule applies to a newly joined channel. Each pattern matches the full channel name, without the #.', { class: 'intro' }));
+    const savedRules = make('ol', undefined, { class: 'auto-rules' });
+    function updateRules(next, message) {
+      model.setAutoRules(next);
+      editingRule = -1;
+      actions.changed();
+      actions.autoOrganize.rulesChanged();
+      renderAutomation();
+      status.textContent = message;
+    }
+    rules.forEach((rule, index) => {
+      const row = make('li');
+      const summary = make('div', undefined, { class: 'auto-rule-summary' });
+      const target = sections.find(section => section.id === rule.sectionId);
+      summary.append(make('code', rule.pattern), make('small', target ? `${rule.emoji ? `${rule.emoji} ` : ''}${target.name}` : 'Section unavailable'));
+      const controls = make('div', undefined, { class: 'auto-actions' });
+      const edit = make('button', 'Edit', { type: 'button', 'aria-label': `Edit rule ${index + 1}` });
+      edit.onclick = () => {
+        editingRule = index;
+        renderAutomation();
+        automation.querySelector('#auto-pattern')?.focus();
+      };
+      const remove = make('button', 'Remove', { type: 'button', 'aria-label': `Remove rule ${index + 1}` });
+      remove.onclick = () => updateRules(rules.filter((_, position) => position !== index), 'Rule removed.');
+      const up = make('button', '↑', { type: 'button', 'aria-label': `Move rule ${index + 1} earlier` });
+      up.disabled = index === 0;
+      up.onclick = () => {
+        const rebuilt = [...rules];
+        [rebuilt[index - 1], rebuilt[index]] = [rebuilt[index], rebuilt[index - 1]];
+        updateRules(rebuilt, 'Rule order saved.');
+      };
+      controls.append(up, edit, remove);
+      row.append(summary, controls);
+      savedRules.append(row);
+    });
+    if (rules.length) automation.append(savedRules);
+    else automation.append(make('p', 'No rules yet.', { class: 'empty' }));
+
+    if (sections.length) {
+      const rule = rules[editingRule];
+      const form = make('form', undefined, { class: 'auto-form' });
+      const pattern = make('input', undefined, { id: 'auto-pattern', required: '', maxlength: '200', placeholder: 'sales-.*-warroom', spellcheck: 'false' });
+      pattern.value = rule?.pattern || '';
+      const section = make('select', undefined, { id: 'auto-section', required: '' });
+      section.append(make('option', 'Choose a section', { value: '' }));
+      for (const item of sections) section.append(make('option', item.name, { value: item.id }));
+      section.value = sections.some(item => item.id === rule?.sectionId) ? rule.sectionId : '';
+      const emoji = make('input', undefined, { id: 'auto-emoji', maxlength: '32', autocomplete: 'off', placeholder: 'Optional' });
+      emoji.value = rule?.emoji || '';
+      const saveRule = make('button', rule ? 'Save rule' : 'Add rule', { class: 'primary', type: 'submit' });
+      const controls = make('div', undefined, { class: 'auto-actions' });
+      controls.append(saveRule);
+      if (rule) {
+        const cancel = make('button', 'Cancel', { type: 'button' });
+        cancel.onclick = () => { editingRule = -1; renderAutomation(); };
+        controls.append(cancel);
+      }
+      form.append(make('label', 'Channel name pattern', { for: 'auto-pattern' }), pattern,
+        make('label', 'Move to section', { for: 'auto-section' }), section,
+        make('label', 'Channel emoji', { for: 'auto-emoji' }), emoji, controls);
+      form.onsubmit = event => {
+        event.preventDefault();
+        const next = { pattern: pattern.value.trim(), sectionId: section.value, emoji: emoji.value.trim() };
+        const updated = [...rules];
+        if (rule) updated[editingRule] = next;
+        else updated.push(next);
+        try {
+          updateRules(updated, 'Rule saved.');
+          automation.querySelector('#auto-pattern')?.focus();
+        } catch (error) { status.textContent = error.message; }
+      };
+      automation.append(form);
+    } else automation.append(make('p', 'Create a custom sidebar section in Slack to add a rule.', { class: 'hint' }));
+
+    if (rules.length) {
+      const check = make('button', 'Preview existing matches', { type: 'button' });
+      const matches = make('div', undefined, { class: 'auto-preview' });
+      check.onclick = async () => {
+        const version = previewVersion;
+        check.disabled = true;
+        matches.replaceChildren(make('p', 'Checking Unorganized channels…', { class: 'hint' }));
+        try {
+          const found = await actions.autoOrganize.preview();
+          if (version !== previewVersion) return;
+          if (!found.length) { matches.replaceChildren(make('p', 'No Unorganized channels match.', { class: 'hint' })); return; }
+          const list = make('ul', undefined, { class: 'auto-preview-list' });
+          for (const { channel, rule } of found) list.append(make('li', `#${channel.name} → ${sectionName(rule.sectionId)} ${rule.emoji}`.trim()));
+          const apply = make('button', `Apply to ${found.length} ${found.length === 1 ? 'channel' : 'channels'}`, { type: 'button' });
+          apply.onclick = () => {
+            const count = actions.autoOrganize.apply(found);
+            matches.replaceChildren(make('p', count ? `${count} queued for auto-organization.` : 'These channels are no longer eligible.', { class: 'hint' }));
+          };
+          matches.replaceChildren(list, apply);
+        } catch (error) {
+          if (version === previewVersion) matches.replaceChildren(make('p', error.message, { class: 'hint' }));
+        } finally { check.disabled = false; }
+      };
+      automation.append(check, matches);
+    }
+    automation.append(automationStatus);
+    refreshAutomationStatus();
+  }
+
+  function showAutomation(show) {
+    automation.hidden = !show;
+    body.hidden = show;
+    autoTab.setAttribute('aria-pressed', String(show));
+    status.textContent = '';
+    if (show) renderAutomation();
+    else { previewVersion++; list(); }
+  }
+  autoTab.onclick = () => showAutomation(automation.hidden);
   function open(id) {
     lastFocus = shadow.activeElement || document.activeElement; chosen = id || chosen;
-    list(); detail(); if (!dialog.open) dialog.showModal(); search.focus();
+    showAutomation(false); detail(); if (!dialog.open) dialog.showModal(); search.focus();
   }
   launch.onclick = () => open();
   close.onclick = () => dialog.close();
@@ -168,7 +301,9 @@ export function createEditor(model, actions, css) {
     return host.isConnected;
   }
   mount();
-  return { open, mount, refresh: () => { if (dialog.open && !busy) list(); },
+  return { open, mount, refresh: () => { if (dialog.open && !busy) {
+    if (automation.hidden) list(); else refreshAutomationStatus();
+  } },
     destroy: () => { dialog.close(); host.remove(); rail.remove(); }, notify: text => { status.textContent = text; },
     isOpen: () => dialog.open };
 }

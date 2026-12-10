@@ -13,8 +13,21 @@ header, footer { flex-shrink: 0; }
 header { display: flex; align-items: center; justify-content: space-between; padding: 22px 26px; border-bottom: 1px solid #41434a; }
 h1 { font-size: 23px; margin: 0 0 5px; font-weight: 750; letter-spacing: -.5px; }
 header p { margin: 0; color: #b7bac2; }
+.header-actions { display: flex; align-items: center; gap: 8px; }
+.header-actions [aria-pressed=true] { background: #173d35; border-color: #4e9d86; }
 .close { border: 0; background: none; font-size: 28px; }
 .body { display: grid; grid-template-columns: minmax(220px, 37%) minmax(0, 1fr); min-height: 0; overflow-y: auto; }
+.body[hidden] { display: none; }
+.automation { padding: 22px 26px; min-height: 0; overflow-y: auto; }
+.auto-rules { display: grid; gap: 6px; margin-bottom: 20px; padding-left: 24px; }
+.auto-rules li { padding: 6px 0; }
+.auto-rule-summary { display: inline-grid; gap: 5px; margin: 0 12px 6px 0; vertical-align: middle; max-width: 100%; min-width: 0; overflow-wrap: anywhere; }
+.auto-rule-summary small { color: #b7bac2; }
+.auto-actions { display: inline-flex; flex-wrap: wrap; gap: 6px; vertical-align: middle; }
+.auto-form { max-width: 30rem; margin-bottom: 22px; }
+.auto-form .auto-actions { margin-top: 14px; }
+.auto-preview { margin-top: 12px; }
+.auto-preview-list { max-height: 12rem; overflow: auto; padding-left: 24px; overflow-wrap: anywhere; }
 .channel-list { padding: 16px; border-right: 1px solid #41434a; min-width: 0; }
 input:not([type=checkbox]), select { width: 100%; background: #101216; color: #f1f1f2; border: 1px solid #61646d; border-radius: 7px; padding: 10px; min-height: 40px; }
 .unorganized-toggle { display: flex; align-items: center; gap: 6px; padding: 12px 0; color: #c4c7d0; font-size: 12px; }
@@ -47,6 +60,7 @@ footer { display: flex; gap: 8px; padding: 14px 20px; align-items: center; borde
   dialog { width: 96vw; max-height: 94vh; }
   header { padding: 14px; }
   .body { display: block; min-height: 0; }
+  .automation { padding: 16px; }
   .channel-list { border: 0; border-bottom: 1px solid #41434a; padding: 10px 14px; }
   .results { max-height: 18vh; }
   .details { max-height: 39vh; padding: 16px; }

@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createThreadAttention } from '../thread-attention.mjs';
+import { createSlackThunkFinder } from '../slack-actions.mjs';
 
 const firstTs = '1700000000.000001';
 const secondTs = '1700000001.000001';
@@ -40,7 +41,8 @@ function setup(t) {
   };
   const browser = { rspackChunkGantryV2: { push: ([, , runtime]) => runtime({ c: { actions: { exports: nativeActions } } }) } };
   const factory = new Function('globalThis', `return (${createThreadAttention.toString()})`)(browser);
-  const attention = factory(store, () => {});
+  const finder = new Function('globalThis', `return (${createSlackThunkFinder.toString()})`)(browser);
+  const attention = factory(store, () => {}, finder());
   t.after(attention.stop);
   return { attention, state, actions, viewKey };
 }

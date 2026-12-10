@@ -1,28 +1,15 @@
-export function createThreadAttention(store, onChange) {
+export function createThreadAttention(store, onChange, findThunk) {
   const threadKeyPattern = /^([CDG][A-Z0-9]+)-(\d{10,}\.\d{6})$/;
-  let moduleCache, navigate, fetchTimestamps, retryDiscoveryAt = 0;
+  let navigate, fetchTimestamps, retryDiscoveryAt = 0;
   let subscriptions, requestedSignal, fetching = false, retryAt = 0, stopped = false;
   let opened;
 
   function discover() {
     if ((navigate && fetchTimestamps) || Date.now() < retryDiscoveryAt) return;
     retryDiscoveryAt = Date.now() + 10000;
-    const chunks = globalThis.rspackChunkGantryV2;
-    if (!moduleCache && chunks?.push && chunks.push !== Array.prototype.push) {
-      // Reuse Slack's thunks without depending on its minified module IDs.
-      chunks.push([[`slackmoji-threads-${retryDiscoveryAt}`], {}, loader => { moduleCache = loader.c; }]);
-    }
-    for (const module of Object.values(moduleCache || {})) {
-      try {
-        for (const action of Object.values(module?.exports || {})) {
-          if (typeof action !== 'function' || !action.isThunkCreator) continue;
-          if (action.meta?.name === 'navigateToThread') navigate = action;
-          if (action.meta?.name === 'getThreadTimestamps' &&
-              action.description?.includes('subscriptions.thread.getTimestamps')) fetchTimestamps = action;
-        }
-      } catch { continue; }
-      if (navigate && fetchTimestamps) break;
-    }
+    navigate ||= findThunk('navigateToThread');
+    fetchTimestamps ||= findThunk('getThreadTimestamps',
+      action => action.description?.includes('subscriptions.thread.getTimestamps'));
   }
 
   function activeKey(state) {

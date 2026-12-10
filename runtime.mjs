@@ -1,4 +1,4 @@
-export function installOverlay({ createModel, createAdapter, createEditor, createThreadAttention, css }) {
+export function installOverlay({ createModel, createAdapter, createEditor, createThreadAttention, createSlackThunkFinder, createAutoOrganizer, css }) {
   const name = '__slackmoji';
   const workspace = location.pathname.match(/^\/client\/([^/]+)/)?.[1];
   if (!['app.slack.com', 'app.slack-gov.com'].includes(location.hostname) || !/^T[A-Z0-9]+$/.test(workspace || '')) return { skipped: true };
@@ -6,14 +6,14 @@ export function installOverlay({ createModel, createAdapter, createEditor, creat
   if (globalThis[name]?.status().active) return globalThis[name].status();
   const storageKey = `slackmoji.v1.${workspace}`;
   if (localStorage.getItem(`${storageKey}.disabled`) === 'true') return { disabled: true };
-  let adapter, editor, watchdog, style, model, lastSaved = '', failure;
+  let adapter, editor, organizer, watchdog, style, model, lastSaved = '', failure;
   function save() {
     const serialized = JSON.stringify(model.serialize());
     if (serialized !== lastSaved) { localStorage.setItem(storageKey, serialized); lastSaved = serialized; }
   }
   function disable(persist = true) {
     if (persist) localStorage.setItem(`${storageKey}.disabled`, 'true');
-    clearInterval(watchdog); adapter?.stop(); editor?.destroy(); style?.remove();
+    clearInterval(watchdog); organizer?.stop(); adapter?.stop(); editor?.destroy(); style?.remove();
   }
   function failed(message) {
     failure = message; disable();
@@ -51,20 +51,24 @@ export function installOverlay({ createModel, createAdapter, createEditor, creat
       .slackmoji-thread-time{margin-left:auto;white-space:nowrap;font-size:.85em;opacity:.8;}
     `;
     document.head.append(style);
-    adapter = createAdapter(model, () => { save(); editor?.refresh(); }, failed, createThreadAttention);
+    const changed = () => { save(); editor?.refresh(); };
+    adapter = createAdapter(model, () => { changed(); void organizer?.refresh(); }, failed, createThreadAttention, createSlackThunkFinder());
+    organizer = createAutoOrganizer(model, adapter, changed);
     editor = createEditor(model, {
       move: (id, section) => adapter.move(id, section),
       collapseAll: () => adapter.collapseAll(),
       changed: () => { save(); adapter.refresh(); }, disable,
+      autoOrganize: organizer,
     }, css);
     save();
+    void organizer.refresh();
     watchdog = setInterval(() => {
       if (location.pathname.match(/^\/client\/([^/]+)/)?.[1] !== workspace) { disable(false); return; }
       if (!adapter.healthy()) { disable(false); return; }
       editor.mount();
     }, 2000);
     globalThis[name] = {
-      status: () => ({ ...(adapter?.status() || { active: false }), error: failure }),
+      status: () => ({ ...(adapter?.status() || { active: false }), autoOrganize: organizer.status(), error: failure }),
       disable, open: id => editor.open(id), export: () => model.serialize(),
     };
     return globalThis[name].status();

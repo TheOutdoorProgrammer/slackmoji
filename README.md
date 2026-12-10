@@ -63,7 +63,14 @@ New unassigned channels appear in Unorganized until you assign them.
 Opening a channel from Unorganized keeps the sidebar in place.
 Archived channels stay out of Unorganized and the editor.
 Renaming a channel keeps its assignment because settings use channel IDs.
-Missing, hidden, or unloaded channel rows never count as a departure; a confirmed departure clears the assignment, and rejoining sends the channel back to Unorganized.
+Missing, hidden, or unloaded channel rows never count as a departure. A confirmed departure clears the assignment, and the next join starts fresh.
+
+Open **Auto-organize** in the emoji editor to match channel names against regular expressions. Add a destination Slack section and an optional emoji for each rule.
+Patterns match the full name without `#`. For example, `task-.*` matches `task-example`, and `sales-.*-warroom` matches `sales-example-warroom`.
+The first matching rule applies when you join a channel that would otherwise land in Unorganized.
+Use **Preview existing matches** and **Apply** to organize channels that are already there. Channels you have already assigned or moved into custom Slack sections are skipped.
+After an automatic move, Slackmoji skips that channel for the rest of its current membership, including if you use Slack’s Undo.
+Rule settings and emojis stay local to each workspace. Slack’s native section moves can sync with your other devices.
 
 Use **Export settings** to save a JSON backup before clearing Slack's cache.
 Exports contain workspace/channel IDs and preferences, so treat them as private.

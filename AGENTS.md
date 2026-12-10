@@ -22,6 +22,8 @@ Keep changes reversible and preserve normal Slack behavior when the overlay is d
 | --- | --- |
 | `model.mjs` | Pure assignment, membership reconciliation, emoji validation, and sorting rules. |
 | `adapter.mjs` | Discover Slack's sidebar/store, transform native rows, decorate icons, move channels, and collapse sections. |
+| `auto-organize.mjs` | Match local regex rules in a worker, preview matches, and complete queued native section moves. |
+| `slack-actions.mjs` | Find Slack desktop thunks by name without depending on minified module IDs. |
 | `editor.mjs` | Emoji editor, search, section selection, ordering controls, export, and the left-rail Collapse all button. |
 | `editor.css` | Styles inside the editor's Shadow DOM. |
 | `runtime.mjs` | Workspace scope, local storage, lifecycle/cleanup, and global sidebar/rail styles. |
@@ -121,6 +123,7 @@ slackmoji reload
 Check the relevant states: public/private channel icons, hover and keyboard focus, emoji save/order, native section moves, Collapse all, archived/unorganized behavior, and disable/re-enable cleanup.
 Test narrower sidebar/window layouts when changing placement or sizing.
 Restore temporary assignments made while testing.
+For auto-organization, verify a native move and Undo without scrolling or opening a context menu. Restore any trial rules and match history after testing.
 Do not join, leave, archive, or rename real channels just to exercise a test; use the model tests for those transitions.
 Do not repeatedly restart Slack while the user is working without explaining the need.
 

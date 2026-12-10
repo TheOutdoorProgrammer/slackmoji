@@ -1,4 +1,4 @@
-export function createAdapter(model, onChange, onFailure, createThreadAttention) {
+export function createAdapter(model, onChange, onFailure, createThreadAttention, findThunk = () => undefined) {
   const selector = '[role="tree"][aria-label="Channels and direct messages"]';
   const inboxID = 'slackmoji-unorganized';
   const attentionID = 'slackmoji-needs-attention';
@@ -237,7 +237,7 @@ export function createAdapter(model, onChange, onFailure, createThreadAttention)
   }
   async function waitFor(get, timeout = 5000) {
     const deadline = Date.now() + timeout;
-    while (Date.now() < deadline) {
+    while (!stopped && Date.now() < deadline) {
       const value = get(); if (value) return value;
       await new Promise(resolve => setTimeout(resolve, 60));
     }
@@ -281,17 +281,30 @@ export function createAdapter(model, onChange, onFailure, createThreadAttention)
       }
     }
   }
-  async function move(channelID, sectionID) {
+  function canAutoMove() {
+    const props = sidebar.props;
+    return !stopped && !moving && props.teamId === workspaceId && !(props.isEditMode ||
+      props.isChannelDraggingOverSidebar || props.isChannelSectionDraggingOverSidebar || props.isEntityDraggingOverSidebar);
+  }
+  async function move(channelID, sectionID, { automatic = false } = {}) {
     if (moving) throw new Error('Wait for the current move to finish.');
     const snap = snapshot(), channel = snap.channels.find(c => c.id === channelID);
-    if (channel?.member !== true || !snap.sections.some(s => s.id === sectionID && s.custom)) throw new Error('Invalid channel or section.');
+    if (stopped || !snap.hydrated || snap.workspaceId !== workspaceId || channel?.member !== true || channel.unknown || channel.archived ||
+        !snap.sections.some(s => s.id === sectionID && s.custom)) throw new Error('Channel or section unavailable.');
     if (channel.sectionId === sectionID) return;
+    if (automatic && (!canAutoMove() || model.binding(channelID) || snap.sections.some(s => s.id === channel.sectionId && s.custom))) {
+      throw new Error('The sidebar changed before the automatic move.');
+    }
+    const native = findThunk('performMoveManyChannelsToSection');
+    if (automatic && !native) throw new Error('Slack’s automatic section move is unavailable.');
     moving = true;
     try {
-      const action = await obtainMoveAction(channelID);
-      await action({ channelIds: [channelID], channelSectionId: sectionID, reason: 'emoji-editor-select' });
+      const args = { channelIds: [channelID], channelSectionId: sectionID,
+        reason: automatic ? 'slackmoji-auto-organize' : 'emoji-editor-select' };
+      if (native) await store.dispatch(native(args));
+      else await (await obtainMoveAction(channelID))(args);
       await waitFor(() => snapshot().channels.find(c => c.id === channelID)?.sectionId === sectionID, 10000);
-    } finally { closeMoveMenu(); moving = false; }
+    } finally { if (!native) closeMoveMenu(); moving = false; }
   }
   function collapseAll() {
     const sections = Object.values(sidebar.props.sidebarSections).filter(s => !s.isCollapsed);
@@ -313,7 +326,7 @@ export function createAdapter(model, onChange, onFailure, createThreadAttention)
   }
   discover();
   workspaceId = sidebar.props.teamId;
-  threadAttention = createThreadAttention?.(store, schedule);
+  threadAttention = createThreadAttention?.(store, schedule, findThunk);
   if (threadAttention && typeof sidebar.ensureItemInView === 'function') {
     originalEnsureItemInView = sidebar.ensureItemInView;
     sidebar.ensureItemInView = function (id = this.props.selectedItemId) {
@@ -337,7 +350,7 @@ export function createAdapter(model, onChange, onFailure, createThreadAttention)
   observer = new MutationObserver(decorate);
   observer.observe(document.querySelector(selector), { subtree: true, childList: true });
   refresh();
-  return { refresh, move, collapseAll, stop, snapshot, healthy: () => !stopped && document.querySelector(selector)?.isConnected,
+  return { refresh, move, canAutoMove, collapseAll, stop, snapshot, healthy: () => !stopped && document.querySelector(selector)?.isConnected,
     status: () => {
       const needsAttentionThreads = stopped ? 0 : threadAttention?.items().length || 0;
       return { active: !stopped, channels: model.snapshot().channels.filter(c => c.member).length,

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { createAdapter } from '../adapter.mjs';
 import { createModel } from '../model.mjs';
 
-function setup(t, createThreadAttention) {
+function setup(t, createThreadAttention, findThunk) {
   class ChannelRow {
     constructor(id, section) {
       this.key = this.id = id;
@@ -64,7 +64,7 @@ function setup(t, createThreadAttention) {
         C6: { desktop: 'everything' }, C7: { desktop: 'everything' }, C8: { desktop: 'nothing' } },
     } } },
   };
-  const store = { getState: () => state, subscribe: () => () => {} };
+  const store = { getState: () => state, subscribe: () => () => {}, dispatch: action => action(sidebar.props, nativeCalls) };
   const tree = { __reactFiber$test: {
     type: ChannelSidebar, stateNode: sidebar, return: { memoizedProps: { store } },
   } };
@@ -76,7 +76,7 @@ function setup(t, createThreadAttention) {
   // Evaluate the stringified factory just as the renderer bundle does.
   const factory = new Function('document', 'MutationObserver', `return (${createAdapter.toString()})`)(document, Observer);
   const model = createModel({ workspaceId: 'T1', sections: [] });
-  const adapter = factory(model, () => {}, message => assert.fail(message), createThreadAttention);
+  const adapter = factory(model, () => {}, message => assert.fail(message), createThreadAttention, findThunk);
   t.after(() => adapter.stop());
   return {
     sidebar, adapter, model, nativeCalls, state,
@@ -181,6 +181,23 @@ test('uses the Unorganized heading for a pending channel while preserving its na
   assert.deepEqual(nativeHeading.channelIds, []);
   assert.deepEqual(nativeHeading.menuChannelIds, ['C7']);
   assert.deepEqual(sidebar.props.rows.find(row => row.key === nativeHeading.key).channelIds, ['C7']);
+});
+
+test('moves automatic assignments with the native thunk and defers in edit mode', async t => {
+  const { adapter, nativeCalls, sidebar } = setup(t, undefined, name => {
+    assert.equal(name, 'performMoveManyChannelsToSection');
+    return args => (props, calls) => {
+      calls.push(args);
+      props.sidebarSections[args.channelSectionId].channelsAssociatedOrdered.push(...args.channelIds);
+    };
+  });
+  sidebar.props.isEditMode = true;
+  await assert.rejects(adapter.move('C7', 'L1', { automatic: true }), /sidebar changed/);
+  assert.deepEqual(nativeCalls, []);
+  sidebar.props.isEditMode = false;
+  await adapter.move('C7', 'L1', { automatic: true });
+  assert.deepEqual(nativeCalls, [{ channelIds: ['C7'], channelSectionId: 'L1', reason: 'slackmoji-auto-organize' }]);
+  assert.equal(adapter.snapshot().channels.find(channel => channel.id === 'C7').sectionId, 'L1');
 });
 
 test('renders separate thread actions in a thread-only Needs Attention group', t => {

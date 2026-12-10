@@ -198,8 +198,8 @@ export function createAdapter(model, onChange, onFailure, createThreadAttention)
       }
       const headingProps = { 'aria-owns': members.map(c => c.key).join(' ') };
       // Slack can resolve a conversation to its old heading when scrolling.
-      if (!localSectionIDs.has(r.channelSection.id) && r.channelIds?.some(id => attentionIDs.has(id))) {
-        headingProps.channelIds = r.channelIds.filter(id => !attentionIDs.has(id));
+      if (!localSectionIDs.has(r.channelSection.id) && r.channelIds?.some(id => localIDs.has(id))) {
+        headingProps.channelIds = r.channelIds.filter(id => !localIDs.has(id));
       }
       rows[i] = copyRow(r, headingProps);
       rowPosition[r.key] = { isFirstInSection: true, isLastInSection: !members.length, position: members.length ? 'top-half' : 'middle' };

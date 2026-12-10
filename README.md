@@ -60,6 +60,7 @@ You can reopen each section using its heading.
 
 Existing custom section assignments are imported on first use with blank emojis.
 New unassigned channels appear in Unorganized until you assign them.
+Opening a channel from Unorganized keeps the sidebar in place.
 Archived channels stay out of Unorganized and the editor.
 Renaming a channel keeps its assignment because settings use channel IDs.
 Missing, hidden, or unloaded channel rows never count as a departure; a confirmed departure clears the assignment, and rejoining sends the channel back to Unorganized.

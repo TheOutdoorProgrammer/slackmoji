@@ -165,6 +165,24 @@ test('keeps the selected conversation in Needs Attention until selection moves a
   assert.equal(rows().find(row => row.id === 'D1').parentRowKey, 'sectionHeading-direct_messages');
 });
 
+test('uses the Unorganized heading for a pending channel while preserving its native menu', t => {
+  const { rows, adapter, sidebar } = setup(t);
+  sidebar.props.unreadIds = sidebar.props.mentionIds = [];
+  adapter.refresh();
+  sidebar.props.selectedItemId = 'C7';
+  adapter.refresh();
+
+  const inbox = rows().find(row => row['aria-label'] === 'Unorganized');
+  const nativeHeading = rows().find(row => row.key === 'sectionHeading-channels');
+  const channel = rows().find(row => row.id === 'C7');
+  assert.deepEqual(inbox.channelIds, ['C7']);
+  assert.equal(channel.parentRowKey, inbox.key);
+  assert.equal(channel.renderRow().props.section, 'channels');
+  assert.deepEqual(nativeHeading.channelIds, []);
+  assert.deepEqual(nativeHeading.menuChannelIds, ['C7']);
+  assert.deepEqual(sidebar.props.rows.find(row => row.key === nativeHeading.key).channelIds, ['C7']);
+});
+
 test('renders separate thread actions in a thread-only Needs Attention group', t => {
   const threads = ['1700000000.000001', '1700000000.000002'].map(ts => ({
     id: `slackmoji-thread-C1-${ts}`, ts, label: '#example', unread: true,

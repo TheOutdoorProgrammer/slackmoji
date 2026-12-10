@@ -19,13 +19,16 @@ export function createEditor(model, actions, css) {
   headerActions.append(autoTab, close);
   header.append(titleBlock, headerActions); dialog.append(header);
   const body = make('div', undefined, { class: 'body' }); dialog.append(body);
-  const left = make('section', undefined, { class: 'channel-list', 'aria-label': 'Choose a channel' });
-  const search = make('input', undefined, { type: 'search', placeholder: 'Find a channel', 'aria-label': 'Find a channel' });
+  const left = make('section', undefined, { class: 'channel-list', 'aria-label': 'Choose a conversation' });
+  const search = make('input', undefined, { type: 'search', placeholder: 'Find a conversation', 'aria-label': 'Find a conversation' });
+  const conversationType = make('select', undefined, { 'aria-label': 'Conversation type', class: 'conversation-type' });
+  conversationType.append(make('option', 'All conversations', { value: 'all' }),
+    make('option', 'Channels', { value: 'channels' }), make('option', 'Group DMs', { value: 'group-dms' }));
   const unorganizedLabel = make('label', undefined, { class: 'unorganized-toggle' });
   const unorganizedOnly = make('input', undefined, { type: 'checkbox' });
   unorganizedLabel.append(unorganizedOnly, document.createTextNode(' Only unorganized'));
-  const results = make('div', undefined, { class: 'results' }); left.append(search, unorganizedLabel, results);
-  const right = make('section', undefined, { class: 'details', 'aria-label': 'Channel settings' });
+  const results = make('div', undefined, { class: 'results' }); left.append(search, conversationType, unorganizedLabel, results);
+  const right = make('section', undefined, { class: 'details', 'aria-label': 'Conversation settings' });
   body.append(left, right);
   const automation = make('section', undefined, { class: 'automation', 'aria-label': 'Auto-organize rules', hidden: '' });
   dialog.append(automation);
@@ -55,21 +58,24 @@ export function createEditor(model, actions, css) {
   let chosen, busy = false, lastFocus, listKey;
   function sectionName(id) { return model.snapshot().sections.find(s => s.id === id)?.name || 'Unorganized'; }
   function list() {
-    const key = JSON.stringify([chosen, search.value, unorganizedOnly.checked,
-      model.snapshot().channels.map(c => [c.id, c.name, c.member, c.unknown, c.archived, c.sectionId, model.binding(c.id)?.emoji])]);
+    const key = JSON.stringify([chosen, search.value, conversationType.value, unorganizedOnly.checked,
+      model.snapshot().channels.map(c => [c.id, c.name, c.member, c.unknown, c.archived, c.sectionId, model.emoji(c.id), model.groupDM(c.id)])]);
     if (key === listKey) return;
     listKey = key;
     results.replaceChildren();
     const query = search.value.trim().toLocaleLowerCase();
     const pending = new Set(model.unorganized().map(c => c.id));
     const matches = model.snapshot().channels.filter(c => c.member && !c.unknown && !c.archived &&
-      (!unorganizedOnly.checked || pending.has(c.id)) && c.name.toLocaleLowerCase().includes(query));
-    matches.sort((a, b) => Number(pending.has(b.id)) - Number(pending.has(a.id)) || a.name.localeCompare(b.name));
-    if (!matches.length) results.append(make('p', 'No matching channels.', { class: 'empty' }));
+      (conversationType.value === 'all' || (conversationType.value === 'group-dms') === Boolean(c.groupDM)) &&
+      (!unorganizedOnly.checked || pending.has(c.id)) && [c.name, model.name(c)].some(name => name.toLocaleLowerCase().includes(query)));
+    matches.sort((a, b) => Number(pending.has(b.id)) - Number(pending.has(a.id)) || model.name(a).localeCompare(model.name(b)));
+    if (!matches.length) results.append(make('p', 'No matching conversations.', { class: 'empty' }));
     for (const c of matches) {
       const button = make('button', undefined, { class: `channel${chosen === c.id ? ' selected' : ''}`, 'aria-pressed': String(chosen === c.id) });
-      const label = make('span', `${model.binding(c.id)?.emoji || (pending.has(c.id) ? '📥' : '#')} ${c.name}`);
-      const caption = make('small', pending.has(c.id) ? 'Unorganized' : sectionName(c.sectionId));
+      const symbol = model.emoji(c.id) || (pending.has(c.id) ? '📥' : c.groupDM ? '💬' : '#');
+      const label = make('span', `${symbol} ${model.name(c)}`);
+      const location = pending.has(c.id) ? 'Unorganized' : !c.sectionId && c.groupDM ? 'Direct messages' : sectionName(c.sectionId);
+      const caption = make('small', [c.groupDM && 'Group DM', location, model.groupDM(c.id)?.hidden && 'Hidden'].filter(Boolean).join(' · '));
       button.append(label, caption); button.onclick = () => { chosen = c.id; list(); detail(); right.querySelector('select')?.focus(); };
       results.append(button);
     }
@@ -78,33 +84,45 @@ export function createEditor(model, actions, css) {
     right.replaceChildren(); status.textContent = '';
     const channel = model.snapshot().channels.find(c => c.id === chosen);
     if (!channel) {
-      right.append(make('div', '🎨', { class: 'hero-emoji' }), make('h2', 'Make the sidebar yours'),
-        make('p', 'Choose a channel, give it an emoji, then arrange the emoji order for its section.', { class: 'intro' }));
+      right.append(make('div', '🎨', { class: 'hero-emoji' }), make('h2', 'Choose a conversation'),
+        make('p', 'Set an emoji for a channel or group DM and arrange its section’s emoji order.', { class: 'intro' }));
       return;
     }
     const binding = model.binding(chosen);
-    right.append(make('h2', channel.name));
-    if (!model.snapshot().sections.some(s => s.custom)) {
+    const group = channel.groupDM ? model.groupDM(chosen) : undefined;
+    const customSections = model.snapshot().sections.filter(s => s.custom);
+    const heading = make('h2', model.name(channel));
+    right.append(heading);
+    if (!channel.groupDM && !customSections.length) {
       right.append(make('p', 'Create a custom sidebar section in Slack first, then reopen this editor.', { class: 'intro' }));
       return;
     }
     const form = make('form');
     const sectionLabel = make('label', 'Section', { for: 'emoji-section' });
     const section = make('select', undefined, { id: 'emoji-section' });
-    for (const s of model.snapshot().sections.filter(s => s.custom)) section.append(make('option', s.name, { value: s.id }));
+    if (channel.groupDM && !customSections.some(s => s.id === channel.sectionId)) {
+      section.append(make('option', 'Keep current section', { value: '' }));
+    }
+    for (const s of customSections) section.append(make('option', s.name, { value: s.id }));
     section.value = binding?.sectionId || channel.sectionId || section.options[0]?.value;
-    if (!section.value && section.options[0]) section.value = section.options[0].value;
-    const emojiLabel = make('label', 'Channel emoji', { for: 'emoji-value' });
+    if (section.selectedIndex < 0) section.selectedIndex = 0;
+    const emojiLabel = make('label', channel.groupDM ? 'Group DM emoji' : 'Channel emoji', { for: 'emoji-value' });
     const emoji = make('input', undefined, { id: 'emoji-value', autocomplete: 'off', maxlength: '32', placeholder: 'Choose or paste one emoji' });
-    emoji.value = binding?.emoji || '';
+    emoji.value = model.emoji(chosen);
+    const alias = make('input', undefined, { id: 'group-dm-alias', maxlength: '80', autocomplete: 'off', placeholder: 'Use Slack’s name' });
+    alias.value = group?.alias || '';
+    const hidden = make('input', undefined, { id: 'group-dm-hidden', type: 'checkbox' });
+    hidden.checked = group?.hidden === true;
     const palette = make('div', undefined, { class: 'palette', 'aria-label': 'Suggested emojis' });
     const orderArea = make('div', undefined, { class: 'order-area' });
-    const save = make('button', 'Save channel', { type: 'submit', class: 'primary' });
+    const save = make('button', channel.groupDM ? 'Save group DM' : 'Save channel', { type: 'submit', class: 'primary' });
     const preview = make('p', undefined, { class: 'preview', 'aria-live': 'polite' });
-    function updatePreview() { preview.textContent = `${emoji.value || '#'} ${channel.name}`; }
+    function updatePreview() { preview.textContent = `${emoji.value || (channel.groupDM ? '💬' : '#')} ${alias.value.trim() || channel.name}`; }
     function order() {
       palette.replaceChildren(); orderArea.replaceChildren();
-      const emojis = model.order(section.value);
+      const sectionId = section.value;
+      const emojis = model.order(sectionId);
+      orderArea.hidden = !sectionId;
       for (const value of [...new Set([...emojis, '📌', '💬', '🔧', '🚧', '🤝', '📣', '🔔', '🎯'])]) {
         const b = make('button', value, { type: 'button', 'aria-label': `Use ${value}`, class: 'emoji-choice' });
         b.onclick = () => { emoji.value = value; updatePreview(); }; palette.append(b);
@@ -118,9 +136,9 @@ export function createEditor(model, actions, css) {
         const later = make('button', '→', { type: 'button', 'aria-label': `Move ${value} later` });
         earlier.disabled = i === 0; later.disabled = i === emojis.length - 1;
         function move(direction) {
-          model.reorder(section.value, value, direction); actions.changed(); order();
+          model.reorder(sectionId, value, direction); actions.changed(); order();
           status.textContent = 'Emoji order saved.';
-          const index = model.order(section.value).indexOf(value);
+          const index = model.order(sectionId).indexOf(value);
           const focusDirection = direction < 0 && index > 0 ? 'earlier' : index < emojis.length - 1 ? 'later' : 'earlier';
           [...orderArea.querySelectorAll('button')].find(b => b.getAttribute('aria-label') === `Move ${value} ${focusDirection}`)?.focus();
         }
@@ -129,8 +147,15 @@ export function createEditor(model, actions, css) {
       });
       orderArea.append(chips);
     }
-    section.onchange = order; emoji.oninput = updatePreview;
-    form.append(sectionLabel, section, emojiLabel, emoji, palette, preview, save, orderArea);
+    section.onchange = order; emoji.oninput = updatePreview; alias.oninput = updatePreview;
+    form.append(sectionLabel, section, emojiLabel, emoji, palette);
+    if (channel.groupDM) {
+      const hideLabel = make('label', undefined, { class: 'hide-group-dm' });
+      hideLabel.append(hidden, document.createTextNode('Hide from regular sidebar sections'));
+      form.append(make('label', 'Local name', { for: 'group-dm-alias' }), alias, hideLabel,
+        make('p', 'Unread, unmuted group DMs still appear in Needs Attention.', { class: 'hint' }));
+    }
+    form.append(preview, save, orderArea);
     right.append(form); order(); updatePreview();
     form.onsubmit = async event => {
       event.preventDefault(); if (busy) return;
@@ -139,10 +164,13 @@ export function createEditor(model, actions, css) {
       busy = true; save.disabled = true; status.textContent = 'Saving…';
       const targetID = section.value;
       try {
-        if (model.snapshot().channels.find(c => c.id === chosen)?.sectionId !== targetID) {
-          dialog.close(); await actions.move(chosen, targetID); dialog.showModal();
+        if (targetID && model.snapshot().channels.find(c => c.id === channel.id)?.sectionId !== targetID) {
+          dialog.close(); await actions.move(channel.id, targetID); dialog.showModal();
         }
-        model.assign(chosen, targetID, value); actions.changed(); list(); order();
+        if (channel.groupDM) model.setGroupDM(channel.id, { alias: alias.value, emoji: value, hidden: hidden.checked });
+        else model.assign(channel.id, targetID, value);
+        actions.changed(); list(); order();
+        heading.textContent = channel.groupDM ? model.name(channel) : channel.name;
         status.textContent = 'Saved. Your sidebar is updated.';
       } catch (error) {
         if (!dialog.open) dialog.showModal();
@@ -285,7 +313,7 @@ export function createEditor(model, actions, css) {
   launch.onclick = () => open();
   close.onclick = () => dialog.close();
   dialog.addEventListener('close', () => { if (!busy) lastFocus?.focus(); });
-  search.oninput = list; unorganizedOnly.onchange = list;
+  search.oninput = list; unorganizedOnly.onchange = list; conversationType.onchange = list;
   exportButton.onclick = () => {
     const blob = new Blob([JSON.stringify(model.serialize(), null, 2)], { type: 'application/json' });
     const url = URL.createObjectURL(blob), link = make('a', undefined, { href: url, download: 'slackmoji-settings.json' });

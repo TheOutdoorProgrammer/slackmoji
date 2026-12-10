@@ -105,3 +105,35 @@ test('archived channels stay out of Unorganized without deleting their assignmen
   model.reconcile({ ...initial, channels: [...initial.channels, { id: 'C4', name: 'restored', member: true, archived: false }] });
   assert.deepEqual(model.unorganized().map(c => c.id), ['C4']);
 });
+
+test('keeps group DM settings local and excludes groups from Unorganized and channel rules', () => {
+  const old = createModel(seed).serialize();
+  delete old.groupDMs;
+  const model = createModel(seed, old);
+  const dm = { id: 'D1', groupDM: true, name: 'task-group', member: true };
+  model.reconcile({ ...initial, channels: [...initial.channels, dm] });
+  assert.deepEqual(model.unorganized(), []);
+  model.setAutoRules([{ pattern: 'task-.*', sectionId: 'L2', emoji: '📌' }]);
+  const active = { ...initial, channels: [...initial.channels, { ...dm, sectionId: 'direct_messages' }],
+    sections: [...sections, { id: 'direct_messages', custom: false }] };
+  model.reconcile(active);
+  model.setGroupDM(dm.id, { alias: '  Project chat  ', emoji: '🚀', hidden: true });
+  assert.equal(model.name(dm), 'Project chat');
+  assert.equal(model.emoji(dm.id), '🚀');
+  assert.equal(model.binding(dm.id), undefined);
+  assert.deepEqual(model.unorganized(), []);
+  assert.deepEqual(model.order('direct_messages'), []);
+  assert.deepEqual(model.autoCandidates(), []);
+  assert.deepEqual(model.autoCandidates(true), []);
+  assert.throws(() => model.setGroupDM('C1', { alias: 'Alias', emoji: '', hidden: false }));
+
+  const restored = createModel(seed, model.serialize());
+  restored.reconcile({ ...initial, channels: [...initial.channels, { ...dm, sectionId: 'L2' }] });
+  assert.equal(restored.groupDM(dm.id).hidden, true);
+  assert.deepEqual(restored.unorganized(), []);
+  assert.deepEqual(restored.order('L2'), ['🚀']);
+  restored.reconcile({ ...initial, channels: [{ ...dm, member: false, unknown: true }] });
+  assert.equal(restored.emoji(dm.id), '🚀');
+  restored.reconcile({ ...initial, channels: [{ ...dm, member: false }] });
+  assert.equal(restored.groupDM(dm.id), undefined);
+});

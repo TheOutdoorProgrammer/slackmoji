@@ -183,6 +183,59 @@ test('uses the Unorganized heading for a pending channel while preserving its na
   assert.deepEqual(sidebar.props.rows.find(row => row.key === nativeHeading.key).channelIds, ['C7']);
 });
 
+test('sorts an aliased group DM alongside channels and shows hidden unread groups in Needs Attention', t => {
+  const { rows, attention, model, adapter, sidebar } = setup(t);
+  const open = sidebar.props.sidebarSections.L1;
+  const template = sidebar.props.rows.find(row => row.id === 'C1');
+  const heading = sidebar.props.rows.find(row => row.key === 'sectionHeading-L1');
+  open.channelsAssociatedOrdered.push('C9');
+  heading.channelIds.push('C9');
+  sidebar.props.rows.splice(2, 0, new template.constructor('C9', open.channelSection));
+  sidebar.props.unreadIds = sidebar.props.mentionIds = [];
+  adapter.refresh();
+  model.assign('C1', 'L1', '🔧');
+  const prefs = { alias: 'Project group', emoji: '📌', hidden: false };
+  model.setGroupDM('C9', prefs);
+  model.reorder('L1', '📌', -1);
+  adapter.refresh();
+
+  const regular = () => rows().filter(row => row.type === 'channel' && row.parentRowKey === heading.key);
+  assert.deepEqual(regular().map(row => row.id), ['C9', 'C1', 'C3']);
+  assert.equal(regular()[0].getTypeaheadLabel(), prefs.alias);
+  assert.equal(regular()[0].renderRow().props.section, 'L1');
+
+  model.setGroupDM('C9', { ...prefs, hidden: true });
+  adapter.refresh();
+  assert.deepEqual(regular().map(row => row.id), ['C1', 'C3']);
+  const renderedHeading = rows().find(row => row.key === heading.key);
+  assert.equal(renderedHeading.channelIds.includes('C9'), false);
+  assert.equal(renderedHeading.menuChannelIds.includes('C9'), true);
+  sidebar.props.unreadIds = ['C9'];
+  adapter.refresh();
+  assert.deepEqual(attention().channelIds, ['C9']);
+  assert.equal(rows().find(row => row.id === 'C9').getTypeaheadLabel(), prefs.alias);
+  sidebar.props.selectedItemId = 'C9';
+  sidebar.props.unreadIds = [];
+  adapter.refresh();
+  assert.deepEqual(attention().channelIds, ['C9']);
+  sidebar.props.selectedItemId = 'C1';
+  adapter.refresh();
+  assert.equal(rows().some(row => row.id === 'C9'), false);
+
+  open.channelsAssociatedOrdered = open.channelsAssociatedOrdered.filter(id => id !== 'C9');
+  const dms = sidebar.props.sidebarSections.direct_messages;
+  dms.channelsAssociatedOrdered.push('C9');
+  sidebar.props.rows = sidebar.props.rows.filter(row => row.id !== 'C9');
+  const directIndex = sidebar.props.rows.findIndex(row => row.key === 'sectionHeading-direct_messages');
+  sidebar.props.rows.splice(directIndex + 1, 0, new template.constructor('C9', dms.channelSection));
+  adapter.refresh();
+  assert.equal(rows().some(row => row.id === 'C9'), false);
+  assert.equal(model.unorganized().some(channel => channel.id === 'C9'), false);
+  model.setGroupDM('C9', { ...prefs, hidden: false });
+  adapter.refresh();
+  assert.equal(rows().find(row => row.id === 'C9').parentRowKey, 'sectionHeading-direct_messages');
+});
+
 test('moves automatic assignments with the native thunk and defers in edit mode', async t => {
   const { adapter, nativeCalls, sidebar } = setup(t, undefined, name => {
     assert.equal(name, 'performMoveManyChannelsToSection');

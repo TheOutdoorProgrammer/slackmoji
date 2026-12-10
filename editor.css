@@ -29,6 +29,7 @@ header p { margin: 0; color: #b7bac2; }
 .auto-preview { margin-top: 12px; }
 .auto-preview-list { max-height: 12rem; overflow: auto; padding-left: 24px; overflow-wrap: anywhere; }
 .channel-list { padding: 16px; border-right: 1px solid #41434a; min-width: 0; }
+.conversation-type { margin-top: 8px; }
 input:not([type=checkbox]), select { width: 100%; background: #101216; color: #f1f1f2; border: 1px solid #61646d; border-radius: 7px; padding: 10px; min-height: 40px; }
 .unorganized-toggle { display: flex; align-items: center; gap: 6px; padding: 12px 0; color: #c4c7d0; font-size: 12px; }
 input[type=checkbox] { accent-color: #54d7b1; }
@@ -40,6 +41,7 @@ input[type=checkbox] { accent-color: #54d7b1; }
 .details { padding: 22px 24px; min-width: 0; overflow-y: auto; max-height: 62vh; }
 h2 { font-size: 18px; overflow-wrap: anywhere; margin: 0 0 20px; }
 form > label { display: block; color: #c6c9d1; font-size: 12px; font-weight: 650; margin: 14px 0 6px; }
+form > .hide-group-dm { display: flex; align-items: center; gap: 6px; }
 .palette { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
 .emoji-choice { font-size: 21px; padding: 4px 7px; min-width: 36px; }
 .preview { padding: 14px; background: #25282d; border-left: 3px solid #54d7b1; border-radius: 6px; overflow-wrap: anywhere; font-size: 16px; }

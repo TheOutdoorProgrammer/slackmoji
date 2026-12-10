@@ -1,6 +1,7 @@
 export function createModel(seed, saved) {
   const clone = (value) => JSON.parse(JSON.stringify(value));
   const idOK = (id) => /^[CG][A-Z0-9]+$/.test(id);
+  const groupIdOK = (id) => /^[CGD][A-Z0-9]+$/.test(id);
   const state = saved ? clone(saved) : {
     version: 1, workspaceId: seed.workspaceId, initialized: false,
     bindings: {}, orders: {}, seen: {}, departed: {}, ignored: seed.ignored || [],
@@ -13,6 +14,7 @@ export function createModel(seed, saved) {
   if (!Object.hasOwn(state, 'autoRules')) state.autoRules = [];
   if (!Object.hasOwn(state, 'autoPending')) state.autoPending = {};
   if (!Object.hasOwn(state, 'autoHandled')) state.autoHandled = {};
+  if (!Object.hasOwn(state, 'groupDMs')) state.groupDMs = {};
   let snapshot = { channels: [], sections: [] };
   let revision = 0;
   const seedByID = new Map(seed.sections.flatMap(section =>
@@ -23,6 +25,9 @@ export function createModel(seed, saved) {
     return segments.length === 1 && /\p{Extended_Pictographic}|\p{Regional_Indicator}|\u20e3/u.test(emoji);
   };
   const record = value => value && typeof value === 'object' && !Array.isArray(value);
+  const validGroupDM = value => record(value) && typeof value.alias === 'string' &&
+    value.alias.length <= 80 && !/[\r\n]/.test(value.alias) && typeof value.hidden === 'boolean' &&
+    (value.emoji === '' || validEmoji(value.emoji));
   function validateAutoRule(rule) {
     if (!record(rule) || typeof rule.pattern !== 'string' || !rule.pattern.trim() || rule.pattern.length > 200) {
       throw new Error('Enter a regular expression up to 200 characters.');
@@ -45,7 +50,8 @@ export function createModel(seed, saved) {
       !Object.entries(state.orders).every(([id, order]) => /^[A-Za-z][A-Za-z0-9_-]{0,127}$/.test(id) &&
         !['constructor', 'prototype'].includes(id) && Array.isArray(order) &&
         order.every(validEmoji) && new Set(order).size === order.length) ||
-      ![state.seen, state.departed, state.autoHandled].every(values => Object.entries(values).every(([id, value]) => idOK(id) && typeof value === 'boolean'))) {
+      ![state.seen, state.departed, state.autoHandled].every(values => Object.entries(values).every(([id, value]) => idOK(id) && typeof value === 'boolean')) ||
+      !record(state.groupDMs) || !Object.entries(state.groupDMs).every(([id, value]) => groupIdOK(id) && validGroupDM(value))) {
     throw new Error('Saved emoji configuration is malformed. Keep an export before repairing it.');
   }
   state.autoRules = validateAutoRules(state.autoRules);
@@ -54,17 +60,39 @@ export function createModel(seed, saved) {
     if (!idOK(id)) throw new Error('Saved auto-organization queue is malformed.');
     if (pending !== true) state.autoPending[id] = validateAutoRule(pending);
   }
+  for (const [id, { alias, emoji, hidden }] of Object.entries(state.groupDMs)) {
+    if (alias || emoji || hidden) state.groupDMs[id] = { alias, emoji, hidden };
+    else delete state.groupDMs[id];
+  }
+  const emoji = id => state.groupDMs[id]?.emoji ?? state.bindings[id]?.emoji ?? '';
+  const name = channel => state.groupDMs[channel.id]?.alias || channel.name || seedByID.get(channel.id)?.name || channel.id;
+  function rememberEmoji(sectionId, value) {
+    const order = state.orders[sectionId];
+    if (value && order && !order.includes(value)) order.push(value);
+  }
   function reconcile(next) {
     if (!next.hydrated || next.workspaceId !== seed.workspaceId) return false;
     snapshot = next;
     const before = JSON.stringify(state);
     const initial = !state.initialized;
+    const customSections = new Set();
     for (const section of next.sections) {
+      if (section.custom) customSections.add(section.id);
       if (!state.orders[section.id]) {
         state.orders[section.id] = [...(seed.sections.find(s => s.name === section.name)?.emojiOrder || [])];
       }
     }
     for (const channel of next.channels) {
+      if (channel.groupDM) {
+        if (!groupIdOK(channel.id) || channel.unknown || channel.member === undefined) continue;
+        if (channel.member === false) {
+          delete state.groupDMs[channel.id];
+          continue;
+        }
+        const prefs = state.groupDMs[channel.id];
+        if (customSections.has(channel.sectionId)) rememberEmoji(channel.sectionId, prefs?.emoji);
+        continue;
+      }
       if (!idOK(channel.id) || channel.unknown || channel.member === undefined) continue;
       if (channel.member === false) {
         // A missing row is not evidence that the user left the channel.
@@ -89,7 +117,7 @@ export function createModel(seed, saved) {
         delete state.bindings[channel.id];
       } else if (old && channel.sectionId && section?.custom && old.sectionId !== channel.sectionId) {
         old.sectionId = channel.sectionId;
-        if (old.emoji && !state.orders[section.id].includes(old.emoji)) state.orders[section.id].push(old.emoji);
+        rememberEmoji(section.id, old.emoji);
       }
       if (!initial && state.seen[channel.id] !== true && state.autoRules.length && !old &&
           !section?.custom && !channel.archived && !state.ignored.includes(channel.id)) state.autoPending[channel.id] = true;
@@ -103,7 +131,7 @@ export function createModel(seed, saved) {
   }
   function assign(id, sectionId, emoji, automatic = false) {
     const channel = snapshot.channels.find(c => c.id === id && c.member === true);
-    if (!channel || !snapshot.sections.some(s => s.id === sectionId && s.custom)) {
+    if (!channel || channel.groupDM || !snapshot.sections.some(s => s.id === sectionId && s.custom)) {
       throw new Error('The channel or section is no longer available.');
     }
     if (emoji !== '' && !validEmoji(emoji)) throw new Error('Choose one emoji.');
@@ -115,7 +143,17 @@ export function createModel(seed, saved) {
     delete state.departed[id];
     delete state.autoPending[id];
     if (!state.orders[sectionId]) state.orders[sectionId] = [];
-    if (emoji && !state.orders[sectionId].includes(emoji)) state.orders[sectionId].push(emoji);
+    rememberEmoji(sectionId, emoji);
+    revision++;
+  }
+  function setGroupDM(id, { alias, emoji, hidden }) {
+    const channel = snapshot.channels.find(c => c.id === id && c.groupDM && c.member === true && !c.unknown && !c.archived);
+    if (!channel) throw new Error('The group DM is no longer available.');
+    const prefs = { alias: typeof alias === 'string' ? alias.trim() : alias, emoji, hidden };
+    if (!validGroupDM(prefs)) throw new Error('Choose one emoji and a local name up to 80 characters.');
+    if (prefs.alias || prefs.emoji || prefs.hidden) state.groupDMs[id] = prefs;
+    else delete state.groupDMs[id];
+    if (snapshot.sections.some(section => section.custom && section.id === channel.sectionId)) rememberEmoji(channel.sectionId, emoji);
     revision++;
   }
   function reorder(sectionId, emoji, direction) {
@@ -127,8 +165,9 @@ export function createModel(seed, saved) {
     revision++;
   }
   function unorganized() {
-    return snapshot.channels.filter(c => c.member === true && !c.unknown && !c.archived &&
-      !state.bindings[c.id] && !state.ignored.includes(c.id)).sort((a, b) => a.name.localeCompare(b.name));
+    return snapshot.channels.filter(c => c.member === true && !c.groupDM && !c.unknown && !c.archived &&
+      !state.ignored.includes(c.id) && !state.bindings[c.id])
+      .sort((a, b) => name(a).localeCompare(name(b)));
   }
   function autoCandidates(pendingOnly = false) {
     if (pendingOnly && !Object.keys(state.autoPending).length) return [];
@@ -153,16 +192,16 @@ export function createModel(seed, saved) {
   function compare(sectionId, a, b) {
     const order = state.orders[sectionId] || [];
     const rank = id => {
-      const index = order.indexOf(state.bindings[id]?.emoji);
+      const index = order.indexOf(emoji(id));
       return index < 0 ? order.length : index;
     };
     const channelA = snapshot.channels.find(c => c.id === a), channelB = snapshot.channels.find(c => c.id === b);
-    const name = (id, channel) => channel?.name || seedByID.get(id)?.name || id;
     return rank(a) - rank(b) || Number(channelA?.muted === true) - Number(channelB?.muted === true) ||
-      name(a, channelA).localeCompare(name(b, channelB), 'en', { sensitivity: 'base' }) || a.localeCompare(b);
+      name(channelA || { id: a }).localeCompare(name(channelB || { id: b }), 'en', { sensitivity: 'base' }) || a.localeCompare(b);
   }
   return {
-    reconcile, assign, reorder, compare, unorganized, validEmoji, autoCandidates, setAutoRules, setAutoMove,
+    reconcile, assign, reorder, compare, unorganized, validEmoji, emoji, name, setGroupDM, autoCandidates, setAutoRules, setAutoMove,
+    groupDM: id => state.groupDMs[id],
     autoRules: () => clone(state.autoRules), autoMove: id => clone(state.autoPending[id] ?? null),
     binding: id => state.bindings[id], order: id => [...(state.orders[id] || [])],
     snapshot: () => snapshot, serialize: () => clone(state), revision: () => revision,

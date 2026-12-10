@@ -42,9 +42,13 @@ Opening the original Slack app directly bypasses overlay startup and may leave a
 Click **🎨** beside the workspace name at the top of Slack's channel sidebar.
 Select a channel, choose its native section, and choose or paste one emoji.
 The emoji arrows set the group order within a section.
-Within each emoji group, unmuted channels come first, followed by muted channels, with each set sorted alphabetically.
-Changing a channel's mute setting updates its position automatically.
-A blank emoji keeps the native channel icon.
+Within each emoji group, unmuted conversations come first, followed by muted conversations, with each set sorted alphabetically.
+Mute changes update positions automatically. A blank emoji keeps the native icon.
+
+Choose **Group DMs** in the conversation filter to set an emoji, a local sidebar name, or **Hide from regular sidebar sections**.
+Group DMs share the emoji order of the channels in their section. Local names and hiding apply to your Slackmoji sidebar and stay on this device.
+Group DMs keep their native Slack section, with unread, unmuted groups temporarily shown in Needs Attention. Unorganized is for unassigned channels.
+Find a hidden group DM in the editor to show it in its regular section again.
 
 **❗ Needs Attention** appears above your regular sections for unread channels, DMs, group DMs, and followed threads.
 Each unread thread has its own row with the conversation name and the original post's timestamp. Click it to open that specific thread in Slack.

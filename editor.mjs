@@ -10,6 +10,8 @@ export function createEditor(model, actions, css) {
   };
   const launch = make('button', '🎨', { class: 'launch', title: 'Channel emojis', 'aria-label': 'Channel emojis' });
   const dialog = make('dialog', undefined, { 'aria-labelledby': 'emoji-title' });
+  // Slack sees shadow-root keyboard events as targeting the editor host.
+  for (const event of ['keydown', 'keypress', 'keyup']) dialog.addEventListener(event, e => e.stopPropagation());
   shadow.append(launch, dialog);
   const header = make('header');
   const titleBlock = make('div'); titleBlock.append(make('h1', 'Channel emojis', { id: 'emoji-title' }), make('p', 'Your channels. Your shorthand.'));
